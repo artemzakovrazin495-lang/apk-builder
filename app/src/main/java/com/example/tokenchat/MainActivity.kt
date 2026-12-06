@@ -15,7 +15,8 @@ import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    private val model = "deepseek/deepseek-v4.1-flash-1017-free"
+    private val defaultUrl = "https://openrouter.ai/api/v1"
+    private val defaultModel = "nvidia/nemotron-3-ultra-550b-a55b:free"
     private val history = JSONArray()
     private lateinit var box: LinearLayout
     private lateinit var scroll: ScrollView
@@ -46,17 +47,22 @@ class MainActivity : AppCompatActivity() {
         val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, 0) }
         val url = EditText(this).apply {
             hint = "Base URL (например https://.../v1)"
-            setText(prefs.getString("url", ""))
+            setText(prefs.getString("url", defaultUrl))
         }
         val key = EditText(this).apply {
             hint = "API-ключ"
             setText(prefs.getString("key", ""))
         }
-        lay.addView(url); lay.addView(key)
+        val mdl = EditText(this).apply {
+            hint = "Модель"
+            setText(prefs.getString("model", defaultModel))
+        }
+        lay.addView(url); lay.addView(key); lay.addView(mdl)
         AlertDialog.Builder(this).setTitle("Настройки API").setView(lay)
             .setPositiveButton("Сохранить") { _, _ ->
                 prefs.edit().putString("url", url.text.toString().trim())
-                    .putString("key", key.text.toString().trim()).apply()
+                    .putString("key", key.text.toString().trim())
+                    .putString("model", mdl.text.toString().trim()).apply()
             }.setNegativeButton("Отмена", null).show()
     }
 
@@ -81,8 +87,9 @@ class MainActivity : AppCompatActivity() {
     private fun sendMessage() {
         val text = input.text.toString().trim()
         if (text.isEmpty()) return
-        val base = prefs.getString("url", "")!!.trimEnd('/')
+        val base = prefs.getString("url", defaultUrl)!!.trimEnd('/')
         val key = prefs.getString("key", "")!!
+        val model = prefs.getString("model", defaultModel)!!
         if (base.isEmpty() || key.isEmpty()) { showSettings(); return }
 
         input.setText("")
@@ -97,7 +104,7 @@ class MainActivity : AppCompatActivity() {
                 val conn = URL(endpoint).openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.connectTimeout = 20000
-                conn.readTimeout = 120000
+                conn.readTimeout = 180000
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("Authorization", "Bearer $key")
