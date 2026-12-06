@@ -1,33 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:fitsSystemWindows="true">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp">
-
-        <TextView android:id="@+id/info" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:textSize="18sp" />
-
-        <TextView android:id="@+id/tips" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:layout_marginTop="16dp"
-            android:textSize="15sp" />
-
-        <TextView android:id="@+id/speed" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:layout_marginTop="16dp"
-            android:textSize="18sp" />
-
-        <Button android:id="@+id/refresh" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="24dp"
-            android:text="Обновить" />
-
-        <Button android:id="@+id/test" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="Тест скорости" />
-
-        <Button android:id="@+id/settings" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="Настройки Wi-Fi" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:padding="12dp">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="DeepSeek V4.1 Flash"
+            android:textSize="18sp" android:textStyle="bold" android:layout_gravity="center_vertical" />
+        <Button android:id="@+id/btnClear" style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Очистить" />
+        <Button android:id="@+id/btnSettings" style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Настройки" />
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/messages" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:padding="8dp" />
+    </ScrollView>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:padding="8dp">
+        <EditText android:id="@+id/input" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:hint="Сообщение" android:maxLines="5"
+            android:inputType="textMultiLine|textCapSentences" />
+        <Button android:id="@+id/btnSend" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="Отправить" />
+    </LinearLayout>
+</LinearLayout>
