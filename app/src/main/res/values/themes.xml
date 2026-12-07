@@ -1,3 +1,3 @@
 <resources>
-    <style name="Theme.TokenChat" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+    <style name="Theme.Seal" parent="Theme.AppCompat.DayNight.NoActionBar" />
 </resources>
