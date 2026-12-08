@@ -1,7 +1,2 @@
-1. Запустите сервер (см. SafePhone-Server.zip): DEV=1 ADMIN_KEY=x WEBHOOK_SECRET=y node server.js
-2. Android Studio -> File -> Open -> папка SafePhone-Android, дождитесь Gradle Sync
-3. Run на эмуляторе. В приложении адрес сервера: http://10.0.2.2:3000
-   (на реальном телефоне нужен https-адрес вашего сервера)
-Интерфейс: app/src/main/assets/index.html. Без сети: каталог берётся из кэша,
-объявления, сообщения и обращения уходят в очередь и отправляются при появлении связи.
-Платежи, выплаты и деньги НЕ очередятся: их нельзя отправлять "вслепую".
+Android Studio -> File -> Open -> папка SafePhone-Games-Android -> дождаться Gradle Sync -> Run.
+Приложение работает без интернета (разрешение INTERNET не запрашивается). Игры: app/src/main/assets/index.html
