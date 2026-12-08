@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>БезопасныйТелефон — маркетплейс с эскроу</title>
+<meta name="claude:search" content="Маркетплейс для покупки и продажи телефонов между пользователями. Деньги замораживаются на эскроу и уходят продавцу только после получения товара через СДЭК. Работает с сервером, офлайн-очередь для слабой сети. Есть проверка IMEI, оценка риска объявлений, антифрод-фильтр чата и чат поддержки. Похоже на Авито с безопасной сделкой.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f2f4f8;--card:#fff;--tx:#141821;--mu:#6a7385;--ac:#4f46e5;--ac2:#06b6d4;--ok:#10b981;--wr:#f59e0b;--er:#ef4444;--bd:#e6e9f0;--sh:0 4px 18px rgba(30,40,80,.08);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b0d13;--card:#161a23;--tx:#eef0f6;--mu:#97a0b3;--bd:#252b38;--sh:0 4px 18px rgba(0,0,0,.4)}}
+:root[data-theme="dark"]{--bg:#0b0d13;--card:#161a23;--tx:#eef0f6;--mu:#97a0b3;--bd:#252b38;--sh:0 4px 18px rgba(0,0,0,.4)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
+header{margin:12px;padding:18px;border-radius:22px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;box-shadow:var(--sh);max-width:616px;margin-inline:auto}
+header b{font-size:21px;display:block}header small{opacity:.92;font-size:13px;display:block;margin-top:4px}
+header .bd{display:inline-block;margin-top:10px;background:rgba(255,255,255,.2);padding:5px 11px;border-radius:99px;font-size:12px}
+main{padding:0 12px 12px;max-width:640px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:14px;margin-bottom:12px;box-shadow:var(--sh)}
+.li{display:flex;gap:12px;cursor:pointer}.li:active{transform:scale(.98)}.in{flex:1;min-width:0}
+.th{width:62px;height:62px;border-radius:16px;background:linear-gradient(135deg,#c7d2fe,#a5f3fc);display:grid;place-items:center;font-size:30px;flex:none}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.price{font-weight:800;font-size:17px;color:var(--ac)}
+.mu{color:var(--mu);font-size:13px}
+.tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;background:var(--bg);border:1px solid var(--bd);margin:6px 6px 0 0}
+.ok{color:var(--ok);border-color:var(--ok)}.wr{color:var(--wr);border-color:var(--wr)}.er{color:var(--er);border-color:var(--er)}
+button{font:inherit;font-weight:600;border:0;border-radius:14px;padding:12px 16px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;cursor:pointer;margin-top:10px;width:100%}
+button:active{opacity:.8}
+button.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}button.d{background:var(--er)}button.g{background:var(--ok)}
+input,select,textarea{width:100%;font:inherit;padding:12px;border-radius:14px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);margin-top:6px}
+input:focus,select:focus{outline:2px solid var(--ac)}
+label{display:block;margin-top:12px;font-size:13px;color:var(--mu)}
+nav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;background:var(--card);border:1px solid var(--bd);border-radius:22px;box-shadow:var(--sh);padding:6px;max-width:620px;margin:auto}
+nav button{flex:1;background:none;color:var(--mu);border-radius:16px;margin:0;padding:8px 2px;font-size:11px;width:auto}
+nav button span{display:block;font-size:20px}nav button.on{background:var(--bg);color:var(--ac)}
+.steps{display:flex;gap:5px;margin:12px 0 6px}
+.steps i{flex:1;height:7px;border-radius:4px;background:var(--bd)}.steps i.on{background:linear-gradient(90deg,var(--ok),var(--ac2))}
+.msg{padding:9px 12px;border-radius:16px;margin:7px 0;max-width:86%}
+.me{background:var(--ac);color:#fff;margin-left:auto;border-bottom-right-radius:4px}.bot{background:var(--bg);border:1px solid var(--bd);border-bottom-left-radius:4px}
+.box{background:var(--bg);border-left:4px solid var(--ok);padding:10px 12px;border-radius:12px;margin-top:10px;font-size:13px}
+.seg{display:flex;gap:8px}.seg button{margin-top:0}
+.toast{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));background:var(--tx);color:var(--bg);padding:12px 14px;border-radius:14px;display:none;z-index:9;max-width:616px;margin:auto}
+</style>
+</head>
+<body>
+<header><b>📱 БезопасныйТелефон</b><small>Покупайте и продавайте телефоны без обмана. Доставка СДЭК по всей России.</small><span class="bd">🔒 Деньги у продавца только после получения</span></header>
+<main id="app"></main><div id="toast" class="toast"></div>
+<nav id="nav"></nav>
+<script>
+const ls={g:(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},s:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let S={url:ls.g('url',''),token:ls.g('tok',''),user:ls.g('usr',null),tab:'shop',sel:null,listings:ls.g('lst',[]),deals:ls.g('dls',[]),tickets:[],q:ls.g('q',[]),open:null,msgs:{},step:'phone',phone:'',faq:'',offline:false};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rub=n=>Number(n).toLocaleString('ru-RU')+' ₽';
+const v=id=>(document.getElementById(id)||{}).value||'';
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',4500)}
+async function api(m,p,b,queue){
+ if(!S.url)return{e:'Укажите адрес сервера'};
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
+ try{const r=await fetch(S.url.replace(/\/$/,'')+'/api'+p,{method:m,signal:c.signal,headers:Object.assign({'content-type':'application/json'},S.token?{authorization:'Bearer '+S.token}:{}),body:b?JSON.stringify(b):undefined});
+  const j=await r.json().catch(()=>({}));clearTimeout(t);S.offline=false;
+  if(r.status===401&&S.token){logout();return{e:'Войдите снова'}}
+  return r.ok?{d:j}:{e:j.error||('Ошибка '+r.status)}}
+ catch(x){clearTimeout(t);S.offline=true;
+  if(queue){S.q.push({m,p,b});ls.s('q',S.q);return{queued:true}}
+  return{e:'Нет связи. Попробуйте позже.',net:true}}}
+async function flush(){if(!S.token||!S.q.length)return;let i=0;
+ for(;i<S.q.length;i++){const x=S.q[i],r=await api(x.m,x.p,x.b,false);if(r.net)break}
+ const sent=i;S.q=S.q.slice(i);ls.s('q',S.q);if(sent){toast('Отправлено из очереди: '+sent);load()}}
+async function load(){
+ const l=await api('GET','/listings');if(l.d){S.listings=l.d;ls.s('lst',l.d)}
+ if(S.token){const d=await api('GET','/deals');if(d.d){S.deals=d.d;ls.s('dls',d.d)}
+  const t=await api('GET','/tickets');if(t.d)S.tickets=t.d}
+ draw()}
+function logout(){S.token='';S.user=null;ls.s('tok','');ls.s('usr',null);S.step='phone';draw()}
+function go(t){S.tab=t;S.sel=null;draw();if(t!=='sell')load()}
+function nav(){const t=[['shop','Каталог','🏠'],['sell','Продать','➕'],['deals','Сделки','🤝'],['help','Помощь','💬']];
+ document.getElementById('nav').innerHTML=S.token?t.map(x=>`<button class="${S.tab==x[0]?'on':''}" onclick="go('${x[0]}')"><span>${x[2]}</span>${x[1]}</button>`).join(''):''}
+function draw(){nav();const a=document.getElementById('app');
+ const ban=(S.offline?'<div class="box" style="border-color:var(--wr)">📡 Нет связи — показаны сохранённые данные.'+(S.q.length?' В очереди: '+S.q.length:'')+'</div><br>':'');
+ a.innerHTML=!S.token?login():ban+(S.tab=='shop'?shop():S.tab=='sell'?sell():S.tab=='deals'?deals():help())}
+function login(){return `<div class="card"><b>Вход</b>
+<label>Адрес сервера</label><input id="u" value="${esc(S.url)}" placeholder="https://ваш-сервер.ru" onchange="S.url=this.value.trim();ls.s('url',S.url)">
+${S.step=='phone'?`<label>Телефон</label><input id="ph" inputmode="numeric" placeholder="79991234567" value="${esc(S.phone)}"><button onclick="reqCode()">Получить код по SMS</button>`
+:`<label>Код из SMS (отправлен на ${esc(S.phone)})</label><input id="cd" inputmode="numeric" maxlength="6"><label>Ваше имя (необязательно)</label><input id="nm"><button onclick="verify()">Войти</button><button class="s" onclick="S.step='phone';draw()">Другой номер</button>`}</div>
+<div class="box">Эмулятор Android: адрес сервера http://10.0.2.2:3000. Для реальных пользователей нужен https.</div>`}
+async function reqCode(){S.url=v('u').trim();ls.s('url',S.url);S.phone=v('ph').replace(/\D/g,'');
+ const r=await api('POST','/auth/request',{phone:S.phone});if(r.e)return toast(r.e);S.step='code';if(r.d.devCode)toast('Тестовый код: '+r.d.devCode);draw()}
+async function verify(){const r=await api('POST','/auth/verify',{phone:S.phone,code:v('cd'),name:v('nm')});if(r.e)return toast(r.e);
+ S.token=r.d.token;S.user=r.d.user;ls.s('tok',S.token);ls.s('usr',S.user);S.tab='shop';draw();load()}
+function shop(){
+ if(S.sel){const l=S.listings.find(x=>x.id==S.sel);if(!l)return '';
+  return `<button class="s" onclick="S.sel=null;draw()">← Назад</button><div class="card"><div class="row"><b>${esc(l.title)}</b><span class="price">${rub(l.price)}</span></div>
+<div class="mu">${esc(l.city)} · ${esc(l.cond)} · продавец ${esc(l.seller)}</div>${l.verified?'<span class="tag ok">Есть успешные сделки</span>':'<span class="tag wr">Новый продавец</span>'}${l.photos<3?'<span class="tag wr">Мало фото</span>':'<span class="tag ok">Фото: '+l.photos+'</span>'}
+<div class="box">Цена ${rub(l.price)} + комиссия 3% (${rub(Math.round(l.price*.03))}). Деньги у продавца только после получения телефона.</div>
+<button class="g" onclick="buy('${l.id}')">Купить с безопасной сделкой</button></div>`}
+ return S.listings.map(l=>`<div class="card li" onclick="S.sel='${l.id}';draw()"><div class="th">📱</div><div class="in"><div class="row"><b>${esc(l.title)}</b><span class="price">${rub(l.price)}</span></div><div class="mu">${esc(l.city)} · ${esc(l.cond)}</div>${l.verified?'<span class="tag ok">Проверенный продавец</span>':'<span class="tag wr">Новый продавец</span>'}</div></div>`).join('')||'<p class="mu">Объявлений пока нет</p>'}
+async function buy(id){const r=await api('POST','/deals',{listingId:id});if(r.e)return toast(r.e);toast('Сделка создана');S.tab='deals';await load()}
+function sell(){return `<div class="card"><b>Новое объявление</b>
+<label>Модель</label><input id="t"><label>Цена, ₽</label><input id="p" type="number" inputmode="numeric"><label>Город отправки СДЭК</label><input id="c">
+<label>Состояние</label><select id="o"><option>Новое</option><option>Отличное</option><option selected>Хорошее</option><option>Есть дефекты</option></select>
+<label>IMEI (наберите *#06#)</label><input id="i" inputmode="numeric" maxlength="15"><label>Количество фото</label><input id="f" type="number" value="3">
+<div class="box">Без сети объявление встанет в очередь и отправится, когда появится связь.</div><button onclick="addL()">Опубликовать</button></div>`}
+async function addL(){const r=await api('POST','/listings',{title:v('t'),price:+v('p'),city:v('c'),cond:v('o'),imei:v('i'),photos:+v('f')},true);
+ if(r.e)return toast(r.e);toast(r.queued?'Нет связи: отправим позже':'Опубликовано');go('shop')}
+const ST=['awaiting_payment','paid','shipped','delivered','done'],SL=['Ждёт оплаты','Оплачено (эскроу)','Отправлено СДЭК','Доставлено','Деньги выплачены'];
+function deals(){return S.deals.map(d=>{const b=d.buyer===S.user.phone,i=ST.indexOf(d.status);
+ let h=`<div class="card"><div class="row"><b>${esc(d.title)}</b><span class="price">${rub(d.price)}</span></div><div class="mu">${b?'Вы покупатель':'Вы продавец'}${d.track?' · СДЭК '+esc(d.track):''}</div>`;
+ if(i<0)h+=`<span class="tag ${d.status=='dispute'?'er':'wr'}">${d.status=='dispute'?'Спор: деньги заморожены, решает поддержка':'Деньги возвращены покупателю'}</span>`;
+ else h+=`<div class="steps">${ST.map((s,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div><div class="mu">${SL[i]}</div>`;
+ if(d.status=='awaiting_payment'&&b)h+=`<div class="box">Оплата ${rub(d.price+d.fee)} проходит через защищённый платёж провайдера. После оплаты статус обновится сам.</div>`;
+ if(d.status=='paid'&&!b)h+=`<label>Трек СДЭК (10 цифр)</label><input id="tr${d.id}" inputmode="numeric"><button onclick="dact('${d.id}','ship',{track:v('tr${d.id}')})">Я отправил — указать трек</button>`;
+ if(d.status=='delivered'&&b)h+=`<div class="box">Вскрывайте посылку в пункте СДЭК, лучше на видео. Сверьте IMEI (*#06#) с объявлением, проверьте экран и камеру, iCloud/Google-аккаунт должен быть выключен.</div><button class="g" onclick="dact('${d.id}','confirm',{})">Всё хорошо — выплатить продавцу</button><input id="rs${d.id}" placeholder="Причина спора"><button class="d" onclick="dact('${d.id}','dispute',{reason:v('rs${d.id}')})">Открыть спор</button>`;
+ if(d.status=='delivered'&&!b)h+=`<div class="box">Телефон у покупателя. Выплата после подтверждения или автоматически через 72 часа.</div>`;
+ if(['awaiting_payment','paid'].includes(d.status))h+=`<button class="s" onclick="dact('${d.id}','cancel',{})">Отменить</button>`;
+ if(d.status=='done')h+=`<span class="tag ok">Сделка завершена</span>`;
+ h+=`<button class="s" onclick="chat('${d.id}')">💬 Чат по сделке</button>`;
+ if(S.open==d.id)h+=`<div>${(S.msgs[d.id]||[]).map(m=>`<div class="msg ${m.from==S.user.phone?'me':'bot'}">${esc(m.text)}</div>`).join('')}</div><input id="m${d.id}" placeholder="Сообщение"><button onclick="send('${d.id}')">Отправить</button>`;
+ return h+'</div>'}).join('')||'<p class="mu">Сделок пока нет</p>'}
+async function dact(id,a,b){const r=await api('POST','/deals/'+id+'/'+a,b);if(r.e)return toast(r.e);toast('Готово');load()}
+async function chat(id){S.open=S.open==id?null:id;if(S.open){const r=await api('GET','/deals/'+id+'/messages');if(r.d)S.msgs[id]=r.d}draw()}
+async function send(id){const r=await api('POST','/deals/'+id+'/messages',{text:v('m'+id)},true);if(r.e)return toast(r.e);const g=await api('GET','/deals/'+id+'/messages');if(g.d)S.msgs[id]=g.d;draw()}
+const KB=[[/деньг|оплат|эскроу|выплат/,'Деньги покупателя заморожены до получения телефона. Продавец получает их после подтверждения или через 72 часа без спора.'],[/сдэк|доставк|трек/,'Доставка только через СДЭК. Продавец вводит трек в сделке.'],[/спор|не тот|брак|обман/,'Откройте спор в карточке сделки после доставки. Деньги останутся замороженными, оператор разберётся.'],[/imei/,'IMEI смотрите по *#06#, сверяйте при вскрытии посылки.']];
+function help(){return `<div class="card"><b>Поддержка</b><div class="mu">Аккаунт: ${esc(S.user.name)} (${esc(S.user.phone)})</div>
+<input id="q" placeholder="Ваш вопрос"><button onclick="ask()">Спросить</button><button class="s" onclick="tick()">Написать оператору</button>
+${S.faq?`<div class="msg bot">${esc(S.faq)}</div>`:''}</div>
+${S.tickets.map(t=>`<div class="card"><div>${esc(t.text)}</div><div class="mu">${t.answer?'Ответ: '+esc(t.answer):'Ждёт ответа оператора'}</div></div>`).join('')}
+<button class="s" onclick="logout()">Выйти</button>`}
+function ask(){const q=v('q').toLowerCase(),k=KB.find(x=>x[0].test(q));S.faq=k?k[1]:'Не нашёл ответ. Нажмите «Написать оператору».';draw()}
+async function tick(){const r=await api('POST','/tickets',{text:v('q')},true);if(r.e)return toast(r.e);toast(r.queued?'Отправим при появлении связи':'Отправлено оператору');load()}
+window.addEventListener('online',flush);setInterval(flush,30000);
+draw();if(S.token){load();flush()}
+</script>
+</body>
+</html>
