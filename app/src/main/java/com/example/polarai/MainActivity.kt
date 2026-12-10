@@ -45,13 +45,13 @@ fun ChatScreen(openGame: (Screen, Float) -> Unit) {
     val ctx = LocalContext.current
     val ai = remember { LocalAi(ctx) }
     val scope = rememberCoroutineScope()
-    val messages = remember { mutableStateListOf("🤖 Привет! Напиши «тюлени» или «пингвины». Можно добавить «быстро» или «медленно». Есть и секретная игра 😉") }
+    val messages = remember { mutableStateListOf("🤖 Привет! Напиши «тюлени» или «пингвины». Можно добавить «быстро» или «медленно». Ещё я знаю анекдоты и факты. Есть и секретная игра 😉") }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val ok = withContext(Dispatchers.IO) { ai.load() }
-        messages.add(if (ok) "🤖 Офлайн-модель загружена." else "🤖 Модель не найдена: работаю в режиме игр. Положи model.task в ${ai.modelFile.parent}")
+        if (ok) messages.add("🤖 Офлайн-модель загружена.")
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(12.dp)) {
@@ -65,6 +65,9 @@ fun ChatScreen(openGame: (Screen, Float) -> Unit) {
                 val text = input.trim(); input = ""
                 messages.add("👤 $text")
                 val low = text.lowercase()
+                if (low.startsWith("/key ")) {
+                    ai.saveKey(text.substring(5)); messages.add("🤖 Ключ сохранён. Теперь я отвечаю онлайн."); return@Button
+                }
                 val speed = when {
                     "быстр" in low -> 2f
                     "медлен" in low -> 0.6f

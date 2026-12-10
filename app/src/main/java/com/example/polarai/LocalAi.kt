@@ -24,9 +24,13 @@ class LocalAi(private val ctx: Context) {
         }
     }
 
+    private val prefs = ctx.getSharedPreferences("polar", Context.MODE_PRIVATE)
+    fun saveKey(key: String) = prefs.edit().putString("key", key.trim()).apply()
+    fun hasKey() = !prefs.getString("key", "").isNullOrBlank()
+
     fun ask(text: String): String {
-        val m = llm ?: return "Модель не загружена. Положи model.task в ${modelFile.parent}. " +
-            "Игры всё равно работают: напиши «тюлени», «пингвины» или секретное слово."
+        if (llm == null && hasKey()) return OnlineAi.ask(prefs.getString("key", "")!!, text)
+        val m = llm ?: return BuiltinBot.reply(text)
         return try {
             m.generateResponse(
                 "Ты весёлый помощник в приложении с играми про тюленей и пингвинов. " +
