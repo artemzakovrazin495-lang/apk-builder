@@ -8,7 +8,11 @@ android {
     compileSdk = 35
 
     // На GitHub Actions берём NDK, который реально установлен на раннере (локально переменной нет — используется значение по умолчанию).
-    System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkVersion = java.io.File(it).name }
+    listOf("ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK")
+        .mapNotNull { System.getenv(it) }
+        .map { java.io.File(it).name }
+        .firstOrNull { Regex("""\d+\.\d+\.\d+""").matches(it) }
+        ?.let { ndkVersion = it }
 
     defaultConfig {
         applicationId = "com.example.mtkrender"

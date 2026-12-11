@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
+#include <cctype>
+#include <cstdint>
 
 namespace {
 struct Node {

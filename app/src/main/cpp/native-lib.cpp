@@ -12,6 +12,7 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <climits>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
