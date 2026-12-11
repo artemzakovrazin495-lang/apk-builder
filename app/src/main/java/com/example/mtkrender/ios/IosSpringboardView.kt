@@ -121,7 +121,7 @@ class IosSpringboardView(context: Context) : View(context) {
                 canvas.drawCircle(w / 2, h - 30f, 36f, statusPaint)
             }
             else -> {
-                statusPaint.color = 0x99FFFFFF
+                statusPaint.color = 0x99FFFFFF.toInt()
                 canvas.drawRoundRect(RectF(w / 2 - 70f, h - 18f, w / 2 + 70f, h - 8f), 6f, 6f, statusPaint)
             }
         }
