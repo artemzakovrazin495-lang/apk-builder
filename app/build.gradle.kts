@@ -7,6 +7,9 @@ android {
     namespace = "com.example.mtkrender"
     compileSdk = 35
 
+    // На GitHub Actions берём NDK, который реально установлен на раннере (локально переменной нет — используется значение по умолчанию).
+    System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkVersion = java.io.File(it).name }
+
     defaultConfig {
         applicationId = "com.example.mtkrender"
         minSdk = 31          // PerformanceHintManager (ADPF) появился в API 31
