@@ -1,6 +1,7 @@
 package com.example.appstore
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -31,10 +32,10 @@ object Repo {
         }
     }
 
-    suspend fun search(q: String): List<StoreApp> = withContext(Dispatchers.IO) {
+    private suspend fun fdroidSearch(q: String): List<StoreApp> {
         val json = JSONObject(getText("https://search.f-droid.org/api/search_apps?q=" + URLEncoder.encode(q, "UTF-8")))
-        val arr = json.optJSONArray("apps") ?: return@withContext emptyList<StoreApp>()
-        (0 until arr.length()).mapNotNull { i ->
+        val arr = json.optJSONArray("apps") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
             val pkg = o.optString("url").trimEnd('/').substringAfterLast('/')
             if (pkg.isBlank()) null else StoreApp(
@@ -45,6 +46,51 @@ object Repo {
                 license = o.optString("license").ifBlank { null },
             )
         }
+    }
+
+    /** IzzyOnDroid publishes a standard F-Droid v1 repository index. */
+    private suspend fun izzySearch(q: String): List<StoreApp> = withContext(Dispatchers.IO) {
+        try {
+            val root = JSONObject(getText("https://apt.izzysoft.de/fdroid/repo/index-v1.json"))
+            val apps = root.optJSONArray("apps") ?: return@withContext emptyList()
+            val needle = q.trim().lowercase()
+            (0 until apps.length()).mapNotNull { i ->
+                val o = apps.optJSONObject(i) ?: return@mapNotNull null
+                val pkg = o.optString("packageName")
+                val name = o.optString("name")
+                val summaryValue = o.opt("summary")
+                val summary = when (summaryValue) {
+                    is JSONObject -> summaryValue.optString("en-US").ifBlank { summaryValue.optString("en") }
+                    else -> summaryValue?.toString().orEmpty()
+                }
+                val iconValue = o.opt("icon")
+                val iconPath = when (iconValue) {
+                    is JSONObject -> iconValue.optString("en-US").ifBlank { iconValue.optString("en") }
+                    else -> iconValue?.toString().orEmpty()
+                }
+                val haystack = "$name $summary $pkg".lowercase()
+                if (pkg.isBlank() || (needle.isNotBlank() && !haystack.contains(needle))) null
+                else StoreApp(
+                    packageName = pkg,
+                    name = name.ifBlank { pkg },
+                    summary = summary,
+                    iconUrl = iconPath.takeIf { it.isNotBlank() }?.let {
+                        if (it.startsWith("http")) it else "https://apt.izzysoft.de/fdroid/repo/$it"
+                    },
+                    license = o.optString("license").ifBlank { null },
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun search(q: String): List<StoreApp> = withContext(Dispatchers.IO) {
+        val fdroid = async { runCatching { fdroidSearch(q) }.getOrDefault(emptyList()) }
+        val izzy = async { izzySearch(q) }
+        (fdroid.await() + izzy.await())
+            .distinctBy { it.packageName }
+            .take(100)
     }
 
     private val shotCache = HashMap<String, List<String>>()
