@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -39,15 +40,15 @@ import coil.compose.AsyncImage
 
 object C {
     val Bg = Color.Black
-    val Card = Color(0xFF1C1C1E)
-    val Card2 = Color(0xFF2C2C2E)
+    val Card = Color(0xB820222A)
+    val Card2 = Color(0xAA30333C)
     val Gray = Color(0xFF8E8E93)
     val Blue = Color(0xFF0A84FF)
     val Green = Color(0xFF30D158)
     val Orange = Color(0xFFFF9F0A)
     val Red = Color(0xFFFF453A)
-    val Border = Color(0x33FFFFFF)
-    val Glass = Color(0xE61C1C1E)
+    val Border = Color(0x48FFFFFF)
+    val Glass = Color(0xB820222A)
 }
 
 enum class Tab(val title: String, val icon: ImageVector, val query: String?) {
@@ -61,7 +62,7 @@ enum class Tab(val title: String, val icon: ImageVector, val query: String?) {
 @Composable
 fun CircleButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(46.dp).clip(CircleShape).background(C.Card).border(1.dp, C.Border, CircleShape).clickable(onClick = onClick),
+        Modifier.size(46.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xCC383B45), Color(0x9920232B)))).border(1.dp, C.Border, CircleShape).clickable(onClick = onClick),
         Alignment.Center,
     ) { Icon(icon, desc, tint = Color.White) }
 }
@@ -78,7 +79,7 @@ fun FloatingBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(68.dp)
             .clip(shape)
-            .background(C.Glass)
+            .background(Brush.verticalGradient(listOf(Color(0xE632353E), Color(0xB8171920))))
             .border(1.dp, C.Border, shape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -130,7 +131,7 @@ fun GetPill(text: String, onClick: () -> Unit) {
 @Composable
 fun Chip(text: String, trailing: ImageVector, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(C.Card).border(1.dp, C.Border, CircleShape).clickable(onClick = onClick)
+        Modifier.clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xCC383B45), Color(0x9920232B)))).border(1.dp, C.Border, CircleShape).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
