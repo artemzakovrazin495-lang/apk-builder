@@ -1,56 +1,36 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
-    namespace = "com.example.mtkrender"
+    namespace = "com.example.appstore"
     compileSdk = 35
 
-    // На GitHub Actions берём NDK, который реально установлен на раннере (локально переменной нет — используется значение по умолчанию).
-    listOf("ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK")
-        .mapNotNull { System.getenv(it) }
-        .map { java.io.File(it).name }
-        .firstOrNull { Regex("""\d+\.\d+\.\d+""").matches(it) }
-        ?.let { ndkVersion = it }
-
     defaultConfig {
-        applicationId = "com.example.mtkrender"
-        minSdk = 31          // PerformanceHintManager (ADPF) появился в API 31
+        applicationId = "com.example.appstore"
+        minSdk = 24
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-
-        ndk { abiFilters += "arm64-v8a" }
-
-        externalNativeBuild {
-            cmake {
-                cppFlags += listOf("-std=c++17")
-                arguments += listOf("-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-            }
-        }
     }
-
-    buildTypes {
-        debug { isJniDebuggable = false }
-        release {
-            isMinifyEnabled = false
-            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
-            // Подпись debug-ключом, чтобы release APK сразу ставился на устройство.
-            signingConfig = signingConfigs.getByName("debug")
-        }
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.09.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
