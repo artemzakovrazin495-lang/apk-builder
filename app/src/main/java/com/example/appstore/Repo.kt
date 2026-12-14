@@ -85,12 +85,49 @@ object Repo {
         }
     }
 
+    private val excludedCatalogTerms = listOf(
+        "adult", "porn", "xxx", "casino", "gambling", "betting",
+        "sportsbook", "slot machine", "dating", "mod apk", "cracked apk",
+        "premium unlocked", "cheat menu"
+    )
+
+    private fun isSuitable(app: StoreApp): Boolean {
+        val text = "${app.name} ${app.summary} ${app.packageName}".lowercase()
+        if (app.name.isBlank() || app.summary.isBlank()) return false
+        return excludedCatalogTerms.none { text.contains(it) }
+    }
+
+    private fun relevance(app: StoreApp, query: String): Int {
+        val q = query.trim().lowercase()
+        if (q.isBlank()) return 0
+        val name = app.name.lowercase()
+        val summary = app.summary.lowercase()
+        val pkg = app.packageName.lowercase()
+        val tokens = q.split(Regex("[^\\\\p{L}\\\\p{N}]+")).filter { it.length >= 2 }.distinct()
+        var score = 0
+        if (name == q) score += 100
+        if (name.startsWith(q)) score += 35
+        if (name.contains(q)) score += 25
+        if (summary.contains(q)) score += 8
+        tokens.forEach { token ->
+            if (name.contains(token)) score += 12
+            if (summary.contains(token)) score += 4
+            if (pkg.contains(token)) score += 2
+        }
+        return score
+    }
+
     suspend fun search(q: String): List<StoreApp> = withContext(Dispatchers.IO) {
         val fdroid = async { runCatching { fdroidSearch(q) }.getOrDefault(emptyList()) }
         val izzy = async { izzySearch(q) }
         (fdroid.await() + izzy.await())
             .distinctBy { it.packageName }
-            .take(100)
+            .filter(::isSuitable)
+            .map { it to relevance(it, q) }
+            .filter { q.isBlank() || it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(60)
+            .map { it.first }
     }
 
     private val shotCache = HashMap<String, List<String>>()
