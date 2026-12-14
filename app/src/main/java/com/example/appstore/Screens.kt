@@ -308,14 +308,20 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
             else DlState.Failed("На этом зеркале нет APK. Откройте в Google Play.")
             return
         }
-        if (!Installer.canInstall(ctx)) {
-            Installer.openInstallPermission(ctx)
-            return
-        }
         job = scope.launch {
             dl = DlState.Downloading(0f)
             try {
-                val f = Installer.download(ctx, pick.second.apkUrl!!, app.packageName) { dl = DlState.Downloading(it) }
+                // Сначала скачиваем APK внутри магазина. Разрешение на установку не должно
+                // блокировать саму загрузку; после возврата из настроек файл уже будет готов.
+                val cached = Installer.cachedApk(ctx, app.packageName)
+                val f = cached ?: Installer.download(ctx, pick.second.apkUrl!!, app.packageName) {
+                    dl = DlState.Downloading(it)
+                }
+                if (!Installer.canInstall(ctx)) {
+                    dl = DlState.Idle
+                    Installer.openInstallPermission(ctx)
+                    return@launch
+                }
                 dl = DlState.Installing
                 Installer.installSession(ctx, f, app.packageName)
             } catch (e: CancellationException) {
