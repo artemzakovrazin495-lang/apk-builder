@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -102,7 +103,7 @@ fun AppCard(app: StoreApp, onClick: () -> Unit) {
     val shots by produceState<List<String>>(emptyList(), app.packageName) {
         value = Repo.screenshots(app.packageName)
     }
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(26.dp)).clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(app.iconUrl, 92)
             Spacer(Modifier.width(14.dp))
@@ -377,7 +378,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
             CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onBack)
             Spacer(Modifier.height(16.dp))
 
-            Row(verticalAlignment = Alignment.Top) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(28.dp)).padding(16.dp), verticalAlignment = Alignment.Top) {
                 AppIcon(app.iconUrl, 118)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
@@ -461,7 +462,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                 if (size > 0) add(Stat("РАЗМЕР", "%.1f".format(size / 1048576.0), "МБ"))
                 add(Stat("ИСТОЧНИК", (pickNow?.first ?: mirror).title, "Зеркало"))
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(22.dp)).horizontalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
                 cells.forEachIndexed { i, s ->
                     if (i > 0) Box(Modifier.padding(vertical = 4.dp).width(1.dp).height(52.dp).background(C.Card2))
                     Column(Modifier.widthIn(min = 120.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -475,8 +476,10 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
 
             Spacer(Modifier.height(18.dp))
             Text("Описание", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(text, fontSize = 15.sp)
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(22.dp)).padding(16.dp)) {
+                Text(text, fontSize = 15.sp, lineHeight = 23.sp)
+            }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(CircleShape).clickable { translate() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
