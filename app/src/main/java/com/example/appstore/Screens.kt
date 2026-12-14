@@ -482,17 +482,27 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
             (dl as? DlState.Failed)?.let { Text(it.message, color = C.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
 
             Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Источник загрузки", fontSize = 12.sp, color = C.Gray)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    when {
-                        pickNow != null -> "Автоматически · ${pickNow.first.title}"
-                        status.values.any { it is MirrorStatus.Checking } -> "Ищем лучший источник…"
-                        else -> "Автоматический выбор"
-                    },
-                    fontSize = 12.sp, color = C.Blue, fontWeight = FontWeight.SemiBold,
-                )
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Источник загрузки", fontSize = 12.sp, color = C.Gray)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        when {
+                            pickNow != null -> "Авто · ${pickNow.first.title}"
+                            status.values.any { it is MirrorStatus.Checking } -> "Ищем источник…"
+                            else -> "Автоматический выбор"
+                        },
+                        fontSize = 12.sp, color = C.Blue, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("APKMirror", Icons.Filled.NorthEast) {
+                        val query = java.net.URLEncoder.encode(app.name, "UTF-8")
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.apkmirror.com/?post_type=app_release&searchtype=apk&s=$query")))
+                    }
+                    Chip("Google Play", Icons.Filled.NorthEast) { Installer.openGooglePlay(ctx, app.packageName) }
+                }
             }
 
             Spacer(Modifier.height(16.dp))
