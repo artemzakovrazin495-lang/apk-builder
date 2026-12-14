@@ -1,0 +1,164 @@
+package com.example.appstore
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+object C {
+    val Bg = Color.Black
+    val Card = Color(0xFF1C1C1E)
+    val Card2 = Color(0xFF2C2C2E)
+    val Gray = Color(0xFF8E8E93)
+    val Blue = Color(0xFF0A84FF)
+    val Green = Color(0xFF30D158)
+    val Orange = Color(0xFFFF9F0A)
+    val Red = Color(0xFFFF453A)
+    val Border = Color(0x33FFFFFF)
+    val Glass = Color(0xE61C1C1E)
+}
+
+enum class Tab(val title: String, val icon: ImageVector, val query: String?) {
+    TODAY("Сегодня", Icons.Filled.Newspaper, "privacy"),
+    GAMES("Игры", Icons.Filled.RocketLaunch, "game"),
+    APPS("Приложения", Icons.Filled.Layers, "tools"),
+    ARCADE("Arcade", Icons.Filled.SportsEsports, "puzzle"),
+    SEARCH("Поиск", Icons.Filled.Search, null),
+}
+
+@Composable
+fun CircleButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).clip(CircleShape).background(C.Card).border(1.dp, C.Border, CircleShape).clickable(onClick = onClick),
+        Alignment.Center,
+    ) { Icon(icon, desc, tint = Color.White) }
+}
+
+/** Плавающая «стеклянная» нижняя панель, как в App Store. */
+@Composable
+fun FloatingBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(34.dp)
+    Row(
+        modifier
+            .padding(horizontal = 14.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 8.dp)
+            .fillMaxWidth()
+            .height(68.dp)
+            .clip(shape)
+            .background(C.Glass)
+            .border(1.dp, C.Border, shape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        Tab.values().forEach { t ->
+            val sel = t == tab
+            val tint = if (sel) C.Blue else Color.White
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(if (sel) Color(0x26FFFFFF) else Color.Transparent)
+                    .clickable { onTab(t) },
+                Arrangement.Center,
+                Alignment.CenterHorizontally,
+            ) {
+                Icon(t.icon, t.title, tint = tint, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(t.title, fontSize = 10.sp, color = tint, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+fun AppIcon(url: String?, size: Int) {
+    val shape = RoundedCornerShape((size * 0.225f).dp)
+    AsyncImage(
+        model = url,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(size.dp).clip(shape).background(C.Card).border(1.dp, C.Border, shape),
+    )
+}
+
+@Composable
+fun GetPill(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        color = C.Blue,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        modifier = Modifier.clip(CircleShape).background(Color(0x330A84FF)).clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+fun Chip(text: String, trailing: ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(C.Card).border(1.dp, C.Border, CircleShape).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Spacer(Modifier.width(4.dp))
+        Icon(trailing, null, Modifier.size(16.dp), tint = Color.White)
+    }
+}
+
+@Composable
+fun PingBadge(s: MirrorStatus?) {
+    val (label, color) = when (s) {
+        null, MirrorStatus.Checking -> "…" to C.Gray
+        is MirrorStatus.Ok -> "${s.ms} ms" to (if (s.ms < 600) C.Green else C.Orange)
+        MirrorStatus.NotListed -> "Нет в списке" to C.Gray
+        MirrorStatus.Unavailable -> "Недоступно" to C.Red
+    }
+    Text(
+        label,
+        color = color,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.18f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+fun Divider1() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(C.Card2))
+}
