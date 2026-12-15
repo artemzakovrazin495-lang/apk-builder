@@ -52,7 +52,7 @@ class StoreViewModel : ViewModel() {
             if (!sections.containsKey(s.term)) {
                 viewModelScope.launch {
                     try {
-                        sections[s.term] = Repo.search(s.term, 12)
+                        sections[s.term] = if (s.picks.isNotEmpty()) Repo.curated(s.picks) else Repo.search(s.term, 12)
                         checkAvailability(sections[s.term].orEmpty())
                     } catch (e: Exception) {
                         error = e.message ?: "Ошибка сети"

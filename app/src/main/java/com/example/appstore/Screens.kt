@@ -106,8 +106,33 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private val AI_SECTION = Section(
+    title = "Нейросети",
+    subtitle = "Умные ассистенты с бесплатным тарифом",
+    term = "ai-free",
+    picks = listOf(
+        AiPick("ChatGPT", listOf("openai")),
+        AiPick("Gemini", listOf("google")),
+        AiPick("DeepSeek", listOf("deepseek")),
+        AiPick("Qwen", listOf("alibaba", "qwen", "hangzhou")),
+        AiPick("Qoder"),
+        AiPick("Perplexity", listOf("perplexity")),
+        AiPick("Copilot", listOf("microsoft")),
+        AiPick("Grok", listOf("x.ai", "xai", "x corp")),
+        AiPick("Le Chat", listOf("mistral")),
+        AiPick("Kimi", listOf("moonshot", "kimi")),
+        AiPick("Яндекс с Алисой", listOf("яндекс", "yandex")),
+        AiPick("GigaChat", listOf("sber", "сбер")),
+        AiPick("Poe", listOf("quora")),
+        AiPick("Meta AI", listOf("meta")),
+        AiPick("Character.AI", listOf("character")),
+    ),
+    alwaysShow = true,
+)
+
 private val SECTIONS: Map<Tab, List<Section>> = mapOf(
     Tab.TODAY to listOf(
+        AI_SECTION,
         Section("Откройте Arcade", "Отобранные игры, в которые стоит сыграть", "arcade game"),
         Section("На базе ИИ", "Интеллектуальные возможности в лучших приложениях", "ai assistant"),
         Section("Незаменимое на каждый день", "Обновлённые инструменты и фавориты дня", "daily tools"),
@@ -118,6 +143,7 @@ private val SECTIONS: Map<Tab, List<Section>> = mapOf(
         Section("Гонки", "Скорость и адреналин", "racing game"),
     ),
     Tab.APPS to listOf(
+        AI_SECTION,
         Section("Продуктивность", "Делайте больше за меньшее время", "productivity"),
         Section("Фото и видео", "Снимайте и редактируйте", "photo editor"),
         Section("Музыка", "Слушайте и открывайте новое", "music player"),
@@ -255,7 +281,9 @@ fun FeedScreen(tab: Tab, vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
         secs.forEach { s ->
             item(key = s.term) {
                 val raw = vm.sections[s.term].orEmpty()
-                SectionBlock(s, vm.visible(raw), raw.isEmpty() || vm.pending(raw), onOpen)
+                val shown = if (s.alwaysShow) raw else vm.visible(raw)
+                val loading = !vm.sections.containsKey(s.term) || (!s.alwaysShow && vm.pending(raw))
+                SectionBlock(s, shown, loading, onOpen)
             }
         }
     }

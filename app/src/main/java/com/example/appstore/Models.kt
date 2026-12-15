@@ -22,7 +22,17 @@ data class StoreApp(
     val languages: List<String>,
 )
 
-data class Section(val title: String, val subtitle: String, val term: String)
+/** Приложение из подборки: название в App Store + подстроки имени разработчика (защита от однофамильцев). */
+data class AiPick(val query: String, val devHints: List<String> = emptyList())
+
+/** Секция ленты. Если задан picks — это ручная подборка; alwaysShow — не прятать фильтром «Только доступные». */
+data class Section(
+    val title: String,
+    val subtitle: String,
+    val term: String,
+    val picks: List<AiPick> = emptyList(),
+    val alwaysShow: Boolean = false,
+)
 
 enum class Kind { AUTO, FDROID, APTOIDE }
 

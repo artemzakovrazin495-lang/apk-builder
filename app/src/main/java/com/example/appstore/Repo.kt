@@ -1,6 +1,11 @@
 package com.example.appstore
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -66,17 +71,64 @@ object Repo {
 
     private val cache = HashMap<String, List<StoreApp>>()
 
+    /**
+     * Каталог: витрина страны устройства + витрина США, чтобы находились и приложения,
+     * которых нет в местном App Store (например, недоступные в России).
+     */
     suspend fun search(term: String, limit: Int = 25): List<StoreApp> {
         val key = "$term|$limit"
         cache[key]?.let { return it }
         val list = withContext(Dispatchers.IO) {
-            val url = "https://itunes.apple.com/search?term=" + URLEncoder.encode(term, "UTF-8") +
-                "&country=" + country() + "&media=software&entity=software&limit=" + limit + "&lang=ru_ru"
-            val arr = JSONObject(getText(url)).optJSONArray("results") ?: return@withContext emptyList<StoreApp>()
-            (0 until arr.length()).map { parse(arr.getJSONObject(it)) }.filter { it.name.isNotBlank() }
+            val lists = ArrayList<List<StoreApp>>()
+            var lastError: Exception? = null
+            for (c in listOf(country(), "us").distinct()) {
+                try {
+                    val url = "https://itunes.apple.com/search?term=" + URLEncoder.encode(term, "UTF-8") +
+                        "&country=" + c + "&media=software&entity=software&limit=" + limit + "&lang=ru_ru"
+                    val arr = JSONObject(getText(url)).optJSONArray("results")
+                    lists.add(
+                        if (arr == null) emptyList()
+                        else (0 until arr.length()).map { parse(arr.getJSONObject(it)) }.filter { it.name.isNotBlank() }
+                    )
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+            if (lists.isEmpty()) throw (lastError ?: IllegalStateException("Нет ответа каталога"))
+            // чередуем результаты витрин и убираем повторы
+            val seen = HashSet<Long>()
+            val out = ArrayList<StoreApp>()
+            val maxLen = lists.maxOf { it.size }
+            for (i in 0 until maxLen) {
+                for (l in lists) {
+                    if (i < l.size && seen.add(l[i].id)) out.add(l[i])
+                }
+            }
+            out.take(limit + limit / 2)
         }
         cache[key] = list
         return list
+    }
+
+    /** Ручная подборка: для каждого пункта ищем приложение по названию и разработчику, оставляем бесплатные. */
+    suspend fun curated(picks: List<AiPick>): List<StoreApp> = coroutineScope {
+        val gate = Semaphore(4)
+        picks.map { p ->
+            async {
+                gate.withPermit {
+                    try {
+                        val q = p.query.lowercase()
+                        search(p.query, 8).firstOrNull { a ->
+                            val n = norm(a.name)
+                            (n.startsWith(q) || n.contains(q)) &&
+                                (p.devHints.isEmpty() || p.devHints.any { h -> a.developer.lowercase().contains(h) })
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+            }
+        }.awaitAll().filterNotNull().filter { priceLabel(it) == "ЗАГРУЗИТЬ" }
     }
 
     // ───────── Поиск Android-версии ─────────
@@ -118,12 +170,18 @@ object Repo {
         }
     }
 
-    /** Aptoide: публичный API магазина. Берём только файлы с рангом TRUSTED и совпадением названия или bundle id. */
+    /**
+     * Aptoide: публичный API магазина. Берём только файлы с рангом TRUSTED.
+     * Среди совпадений выбираем лучшее: bundle id > имя разработчика в имени пакета > точное название
+     * (чтобы не взять клон с тем же названием).
+     */
     private fun aptoideMatch(app: StoreApp, n: String): AptoideHit? {
         val q = URLEncoder.encode(n, "UTF-8").replace("+", "%20")
-        val json = JSONObject(getText("https://ws75.aptoide.com/api/7/apps/search/query=$q/limit=10"))
+        val json = JSONObject(getText("https://ws75.aptoide.com/api/7/apps/search/query=$q/limit=25"))
         val list = json.optJSONObject("datalist")?.optJSONArray("list") ?: return null
+        val devToken = app.developer.lowercase().split(Regex("[^a-z0-9]+")).firstOrNull { it.length >= 3 } ?: ""
         var best: AptoideHit? = null
+        var bestScore = 0
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
             val file = o.optJSONObject("file") ?: continue
@@ -135,16 +193,19 @@ object Repo {
             val sameName = norm(o.optString("name")) == n
             val sameBundle = pkg.equals(app.bundleId, ignoreCase = true)
             if (!sameName && !sameBundle) continue
-            val hit = AptoideHit(
-                pkg = pkg,
-                name = o.optString("name"),
-                url = url,
-                versionName = file.optString("vername").ifBlank { null },
-                versionCode = file.optLong("vercode"),
-                size = file.optLong("filesize"),
-            )
-            if (sameBundle) return hit
-            if (best == null) best = hit
+            val devMatch = devToken.isNotEmpty() && pkg.lowercase().contains(devToken)
+            val score = (if (sameBundle) 4 else 0) + (if (devMatch) 2 else 0) + (if (sameName) 1 else 0)
+            if (score > bestScore) {
+                bestScore = score
+                best = AptoideHit(
+                    pkg = pkg,
+                    name = o.optString("name"),
+                    url = url,
+                    versionName = file.optString("vername").ifBlank { null },
+                    versionCode = file.optLong("vercode"),
+                    size = file.optLong("filesize"),
+                )
+            }
         }
         return best
     }
