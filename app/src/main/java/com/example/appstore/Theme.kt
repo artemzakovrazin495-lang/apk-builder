@@ -1,6 +1,25 @@
 package com.example.appstore
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,8 +89,28 @@ fun CircleButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
 /** Плавающая «стеклянная» нижняя панель, как в App Store. */
 @Composable
 fun FloatingBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    val tabs = Tab.values()
+    val index = tabs.indexOf(tab).coerceAtLeast(0)
     val shape = RoundedCornerShape(34.dp)
-    Row(
+
+    // Левая и правая кромки двигаются независимо, создавая эффект жидкой пилюли.
+    val left = remember { Animatable(index.toFloat()) }
+    val right = remember { Animatable(index + 1f) }
+    var prev by remember { mutableStateOf(index) }
+
+    val leading = spring<Float>(dampingRatio = 0.62f, stiffness = 420f)
+    val trailing = spring<Float>(dampingRatio = 0.95f, stiffness = 170f)
+
+    LaunchedEffect(index) {
+        val toRight = index >= prev
+        prev = index
+        launch { left.animateTo(index.toFloat(), if (toRight) trailing else leading) }
+        launch { right.animateTo(index + 1f, if (toRight) leading else trailing) }
+    }
+
+    var barSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
         modifier
             .padding(horizontal = 14.dp)
             .navigationBarsPadding()
@@ -81,25 +120,74 @@ fun FloatingBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier) {
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xE632353E), Color(0xB8171920))))
             .border(1.dp, C.Border, shape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .onSizeChanged { barSize = it }
     ) {
-        Tab.values().forEach { t ->
-            val sel = t == tab
-            val tint = if (sel) C.Blue else Color.White
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(if (sel) Color(0x26FFFFFF) else Color.Transparent)
-                    .clickable { onTab(t) },
-                Arrangement.Center,
-                Alignment.CenterHorizontally,
-            ) {
-                Icon(t.icon, t.title, tint = tint, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.height(2.dp))
-                Text(t.title, fontSize = 10.sp, color = tint, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+        Spacer(
+            Modifier.matchParentSize().drawBehind {
+                if (barSize == IntSize.Zero) return@drawBehind
+                val pad = 4.dp.toPx()
+                val gap = 2.dp.toPx()
+                val unit = (size.width - pad * 2) / tabs.size
+                val l = pad + left.value * unit + gap
+                val r = pad + right.value * unit - gap
+                val w = (r - l).coerceAtLeast(unit * 0.6f)
+                val top = pad
+                val h = size.height - pad * 2
+                val cr = CornerRadius(h / 2f)
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0x3AFFFFFF), Color(0x1AFFFFFF))),
+                    topLeft = Offset(l, top),
+                    size = Size(w, h),
+                    cornerRadius = cr,
+                )
+                drawRoundRect(
+                    color = Color(0x55FFFFFF),
+                    topLeft = Offset(l, top),
+                    size = Size(w, h),
+                    cornerRadius = cr,
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
+        )
+
+        Row(
+            Modifier.fillMaxSize().padding(4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            tabs.forEachIndexed { i, t ->
+                val sel = i == index
+                val tint by animateColorAsState(
+                    if (sel) C.Blue else Color.White,
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f),
+                    label = "tint",
+                )
+                val scale by animateFloatAsState(
+                    if (sel) 1.06f else 1f,
+                    animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
+                    label = "scale",
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(30.dp))
+                        .clickable { onTab(t) },
+                    Arrangement.Center,
+                    Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        t.icon, t.title, tint = tint,
+                        modifier = Modifier.size(24.dp).graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        t.title, fontSize = 10.sp, color = tint,
+                        maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
