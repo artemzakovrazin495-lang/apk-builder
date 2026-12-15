@@ -149,23 +149,31 @@ object Repo {
         return best
     }
 
-    suspend fun resolve(app: StoreApp): Resolved = withContext(Dispatchers.IO) {
-        val n = norm(app.name)
-        val ap = try { aptoideMatch(app, n) } catch (e: Exception) { null }
-        var fdPkg: String? = try { fdroidMatch(n) } catch (e: Exception) { null }
-        var ver: Pair<Long, String?>? = try { fdPkg?.let { fdroidVersion(it) } } catch (e: Exception) { null }
-        if (ver == null) {
-            // пробуем пакет из Aptoide и bundle id как возможные имена пакета в F-Droid
-            for (cand in listOfNotNull(ap?.pkg, app.bundleId)) {
-                val v = try { fdroidVersion(cand) } catch (e: Exception) { null }
-                if (v != null) {
-                    fdPkg = cand
-                    ver = v
-                    break
+    private val resolvedCache = java.util.concurrent.ConcurrentHashMap<Long, Resolved>()
+
+    suspend fun resolve(app: StoreApp): Resolved {
+        resolvedCache[app.id]?.let { return it }
+        val r = withContext(Dispatchers.IO) {
+            val n = norm(app.name)
+            var errors = 0
+            val ap = try { aptoideMatch(app, n) } catch (e: Exception) { errors++; null }
+            var fdPkg: String? = try { fdroidMatch(n) } catch (e: Exception) { errors++; null }
+            var ver: Pair<Long, String?>? = try { fdPkg?.let { fdroidVersion(it) } } catch (e: Exception) { null }
+            if (ver == null) {
+                // пробуем пакет из Aptoide и bundle id как возможные имена пакета в F-Droid
+                for (cand in listOfNotNull(ap?.pkg, app.bundleId)) {
+                    val v = try { fdroidVersion(cand) } catch (e: Exception) { null }
+                    if (v != null) {
+                        fdPkg = cand
+                        ver = v
+                        break
+                    }
                 }
             }
+            Resolved(if (ver != null) fdPkg else null, ver, ap, complete = errors < 2)
         }
-        Resolved(if (ver != null) fdPkg else null, ver, ap)
+        if (r.complete) resolvedCache[app.id] = r
+        return r
     }
 
     // ───────── Проверка источников: пинг + наличие APK ─────────
@@ -229,7 +237,7 @@ object Repo {
                         izzyProbe(pkg)
                     } else {
                         val pkg = r?.fdroidPkg ?: return@withContext MirrorStatus.NotListed
-                        val v = r.fdVersion ?: return@withContext MirrorStatus.NotListed
+                        val v = r?.fdVersion ?: return@withContext MirrorStatus.NotListed
                         headProbe("${m.base}/repo/${pkg}_${v.first}.apk", pkg, v.second, v.first)
                     }
                 }

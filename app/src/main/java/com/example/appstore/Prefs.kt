@@ -25,4 +25,7 @@ object Prefs {
 
     fun engine(c: Context): String = sp(c).getString("engine", "auto") ?: "auto"
     fun setEngine(c: Context, e: String) = sp(c).edit().putString("engine", e).apply()
+
+    fun onlyAvailable(c: Context): Boolean = sp(c).getBoolean("only", true)
+    fun setOnlyAvailable(c: Context, v: Boolean) = sp(c).edit().putBoolean("only", v).apply()
 }

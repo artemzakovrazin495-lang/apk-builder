@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -46,6 +48,8 @@ fun StoreRoot(vm: StoreViewModel = viewModel()) {
     var tab by remember { mutableStateOf(Tab.TODAY) }
     var selected by remember { mutableStateOf<StoreApp?>(null) }
 
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { vm.onlyAvailable = Prefs.onlyAvailable(ctx) }
     BackHandler(enabled = selected != null) { selected = null }
 
     Box(Modifier.fillMaxSize().background(C.Bg)) {

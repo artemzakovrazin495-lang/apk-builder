@@ -100,6 +100,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -129,6 +130,15 @@ private val SECTIONS: Map<Tab, List<Section>> = mapOf(
 )
 
 // ───────────────────────── Строки и карточки ─────────────────────────
+
+@Composable
+fun OnlyAvailableChip(vm: StoreViewModel) {
+    val ctx = LocalContext.current
+    Chip("Только доступные", if (vm.onlyAvailable) Icons.Filled.Check else Icons.Filled.Close) {
+        vm.onlyAvailable = !vm.onlyAvailable
+        Prefs.setOnlyAvailable(ctx, vm.onlyAvailable)
+    }
+}
 
 @Composable
 fun CompactRow(app: StoreApp, onClick: () -> Unit) {
@@ -193,7 +203,7 @@ fun AppCard(app: StoreApp, onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SectionBlock(s: Section, apps: List<StoreApp>, onOpen: (StoreApp) -> Unit) {
+fun SectionBlock(s: Section, apps: List<StoreApp>, loading: Boolean, onOpen: (StoreApp) -> Unit) {
     Column(Modifier.padding(top = 22.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -202,7 +212,10 @@ fun SectionBlock(s: Section, apps: List<StoreApp>, onOpen: (StoreApp) -> Unit) {
         }
         Text(s.subtitle, fontSize = 14.sp, color = C.Gray, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp))
         if (apps.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(180.dp), Alignment.Center) { CircularProgressIndicator(color = C.Blue) }
+            Box(Modifier.fillMaxWidth().height(if (loading) 180.dp else 80.dp), Alignment.Center) {
+                if (loading) CircularProgressIndicator(color = C.Blue)
+                else Text("Нет доступных для скачивания", color = C.Gray, fontSize = 14.sp)
+            }
         } else {
             val pages = apps.chunked(3)
             val w = LocalConfiguration.current.screenWidthDp.dp - 56.dp
@@ -231,6 +244,8 @@ fun FeedScreen(tab: Tab, vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 if (tab == Tab.TODAY) Text(dateLine, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.Gray)
                 Text(tab.title, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                OnlyAvailableChip(vm)
             }
         }
         val err = vm.error
@@ -238,7 +253,10 @@ fun FeedScreen(tab: Tab, vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
             item { Text("Не удалось загрузить: $err", color = C.Red, modifier = Modifier.padding(16.dp)) }
         }
         secs.forEach { s ->
-            item(key = s.term) { SectionBlock(s, vm.sections[s.term].orEmpty(), onOpen) }
+            item(key = s.term) {
+                val raw = vm.sections[s.term].orEmpty()
+                SectionBlock(s, vm.visible(raw), raw.isEmpty() || vm.pending(raw), onOpen)
+            }
         }
     }
 }
@@ -307,15 +325,27 @@ fun SearchScreen(vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
             CircleButton(Icons.Filled.Close, "Закрыть") { vm.clearSearch(); focus.clearFocus() }
         }
 
+        Row(Modifier.padding(top = 10.dp)) { OnlyAvailableChip(vm) }
+
         val err = vm.error
         val q = vm.query.trim()
+        val shown = vm.visible(vm.results)
         when {
             vm.searched -> when {
                 vm.loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = C.Blue) }
                 err != null -> Text("Не удалось загрузить: $err", color = C.Red, modifier = Modifier.padding(top = 16.dp))
                 vm.results.isEmpty() -> Text("Ничего не найдено", color = C.Gray, modifier = Modifier.padding(top = 16.dp))
+                shown.isEmpty() ->
+                    if (vm.pending(vm.results)) {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = C.Blue) }
+                    } else {
+                        Text(
+                            "Ничего доступного для скачивания. Отключите фильтр «Только доступные».",
+                            color = C.Gray, modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
                 else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 130.dp)) {
-                    items(vm.results, key = { it.id }) { app -> AppCard(app) { onOpen(app) } }
+                    items(shown, key = { it.id }) { app -> AppCard(app) { onOpen(app) } }
                 }
             }
             q.isEmpty() -> {
@@ -412,15 +442,17 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
         if (openMenu == 3) rootOk = withContext(Dispatchers.IO) { SilentInstaller.rootReady() }
     }
 
-    fun chosen(): Pair<Mirror, MirrorStatus.Ok>? {
+    /** Список источников по порядку: выбранный вручную или все рабочие от самого быстрого к медленному. */
+    fun candidates(): List<Pair<Mirror, MirrorStatus.Ok>> {
         fun ok(m: Mirror): MirrorStatus.Ok? = (status[m] as? MirrorStatus.Ok)?.takeIf { it.apkUrl != null }
-        if (mirror != Mirror.AUTO) return ok(mirror)?.let { mirror to it }
-        // Авто: самый быстрый из F-Droid-зеркал (подписи F-Droid), если нет — Aptoide
+        if (mirror != Mirror.AUTO) return listOfNotNull(ok(mirror)?.let { mirror to it })
         val fd = Mirror.values().filter { it.kind == Kind.FDROID }
             .mapNotNull { m -> ok(m)?.let { m to it } }
-            .minByOrNull { it.second.ms }
-        return fd ?: ok(Mirror.APTOIDE)?.let { Mirror.APTOIDE to it }
+            .sortedBy { it.second.ms }
+        return fd + listOfNotNull(ok(Mirror.APTOIDE)?.let { Mirror.APTOIDE to it })
     }
+
+    fun chosen() = candidates().firstOrNull()
 
     val pickNow = chosen()
     LaunchedEffect(pickNow?.second?.apkUrl) {
@@ -431,25 +463,55 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     }
 
     fun install() {
-        val pick = chosen()
-        val pkg = pick?.second?.pkg
-        if (pick == null || pkg == null) {
-            if (!resolved || status.values.any { it is MirrorStatus.Checking }) {
-                dl = DlState.Failed("Проверяю зеркала… попробуйте ещё раз")
+        val cands = candidates()
+        if (cands.isEmpty()) {
+            dl = if (!resolved || status.values.any { it is MirrorStatus.Checking }) {
+                DlState.Failed("Проверяю зеркала… попробуйте ещё раз")
             } else {
-                dl = DlState.Failed("Этого приложения нет на доступных зеркалах")
+                DlState.Failed("Этого приложения нет на доступных зеркалах")
             }
             return
         }
         job = scope.launch {
             dl = DlState.Downloading(0f)
             try {
-                val f = Installer.download(ctx, pick.second.apkUrl!!, pkg) { dl = DlState.Downloading(it) }
-                // 1) тихая установка через Shizuku / root (без окна подтверждения)
-                if (SilentInstaller.install(ctx, f, engine)) {
-                    installed = Installer.installedVersion(ctx, pkg)
-                    dl = DlState.Idle
+                var file: File? = null
+                var pkg: String? = null
+                var lastErr: String? = null
+                // если зеркало не отвечает — берём следующее по скорости
+                for (c in cands) {
+                    val url = c.second.apkUrl ?: continue
+                    val p = c.second.pkg ?: continue
+                    try {
+                        file = Installer.download(ctx, url, p) { dl = DlState.Downloading(it) }
+                        pkg = p
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastErr = e.message
+                        dl = DlState.Downloading(0f)
+                    }
+                }
+                val f = file
+                val pk = pkg
+                if (f == null || pk == null) {
+                    dl = DlState.Failed(lastErr ?: "Не удалось скачать ни с одного зеркала")
                     return@launch
+                }
+                // 1) тихая установка через Shizuku / root (без окна подтверждения)
+                when (val r = SilentInstaller.install(ctx, f, engine)) {
+                    is SilentResult.Success -> {
+                        installed = Installer.installedVersion(ctx, pk)
+                        dl = DlState.Idle
+                        return@launch
+                    }
+                    is SilentResult.Failed -> if (engine != "auto") {
+                        // выбран Shizuku/Root вручную — не уходим молча в обычный установщик, показываем причину
+                        dl = DlState.Failed(r.message)
+                        return@launch
+                    }
+                    SilentResult.NotAvailable -> Unit
                 }
                 // 2) обычный установщик Android
                 if (!Installer.canInstall(ctx)) {
@@ -458,7 +520,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                     return@launch
                 }
                 dl = DlState.Installing
-                Installer.installSession(ctx, f, pkg)
+                Installer.installSession(ctx, f, pk)
             } catch (e: CancellationException) {
                 dl = DlState.Idle
                 throw e

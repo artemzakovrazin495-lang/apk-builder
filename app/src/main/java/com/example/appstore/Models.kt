@@ -36,6 +36,11 @@ enum class Mirror(val title: String, val kind: Kind, val base: String = "") {
     FDROID_AT("F-Droid · Австрия", Kind.FDROID, "https://mirror.kumi.systems/fdroid"),
     FDROID_US("F-Droid · США", Kind.FDROID, "https://plug-mirror.rcac.purdue.edu/fdroid"),
     FDROID_CN("F-Droid · Китай", Kind.FDROID, "https://mirrors.tuna.tsinghua.edu.cn/fdroid"),
+    FDROID_US2("F-Droid · США (OSUOSL)", Kind.FDROID, "https://ftp.osuosl.org/pub/fdroid"),
+    FDROID_CN2("F-Droid · Китай (NJU)", Kind.FDROID, "https://mirrors.nju.edu.cn/fdroid"),
+    FDROID_CN3("F-Droid · Китай (USTC)", Kind.FDROID, "https://mirrors.ustc.edu.cn/fdroid"),
+    FDROID_FR("F-Droid · Франция", Kind.FDROID, "https://fdroid.tetaneutral.net/fdroid"),
+    FDROID_ASIA("F-Droid · Азия", Kind.FDROID, "https://mirror.freedif.org/fdroid"),
     IZZY("IzzyOnDroid", Kind.FDROID, "https://apt.izzysoft.de/fdroid"),
     APTOIDE("Aptoide", Kind.APTOIDE),
 }
@@ -54,6 +59,7 @@ data class Resolved(
     val fdroidPkg: String?,
     val fdVersion: Pair<Long, String?>?,
     val aptoide: AptoideHit?,
+    val complete: Boolean = true,
 )
 
 sealed class MirrorStatus {

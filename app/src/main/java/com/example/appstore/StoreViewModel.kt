@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 class StoreViewModel : ViewModel() {
     val sections = mutableStateMapOf<String, List<StoreApp>>()
@@ -22,12 +24,36 @@ class StoreViewModel : ViewModel() {
 
     private var suggestJob: Job? = null
 
+    /** true — есть что скачать (Aptoide/F-Droid); если сети нет, считаем доступным, чтобы не прятать всё. */
+    val avail = mutableStateMapOf<Long, Boolean>()
+    var onlyAvailable by mutableStateOf(true)
+    private val gate = Semaphore(4)
+
+    fun checkAvailability(apps: List<StoreApp>) {
+        apps.forEach { a ->
+            if (avail.containsKey(a.id)) return@forEach
+            viewModelScope.launch {
+                gate.withPermit {
+                    if (avail.containsKey(a.id)) return@withPermit
+                    val r = try { Repo.resolve(a) } catch (e: Exception) { null }
+                    avail[a.id] = r == null || !r.complete || r.fdroidPkg != null || r.aptoide != null
+                }
+            }
+        }
+    }
+
+    fun visible(apps: List<StoreApp>): List<StoreApp> =
+        if (!onlyAvailable) apps else apps.filter { avail[it.id] == true }
+
+    fun pending(apps: List<StoreApp>): Boolean = onlyAvailable && apps.any { avail[it.id] == null }
+
     fun loadSections(list: List<Section>) {
         list.forEach { s ->
             if (!sections.containsKey(s.term)) {
                 viewModelScope.launch {
                     try {
                         sections[s.term] = Repo.search(s.term, 12)
+                        checkAvailability(sections[s.term].orEmpty())
                     } catch (e: Exception) {
                         error = e.message ?: "Ошибка сети"
                     }
@@ -61,6 +87,7 @@ class StoreViewModel : ViewModel() {
             searched = true
             try {
                 results = Repo.search(q, 25)
+                checkAvailability(results)
             } catch (e: Exception) {
                 results = emptyList()
                 error = e.message ?: "Ошибка сети"
