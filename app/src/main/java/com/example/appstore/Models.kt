@@ -1,12 +1,28 @@
 package com.example.appstore
 
+/** Карточка приложения (данные каталога App Store через публичный iTunes Search API). */
 data class StoreApp(
-    val packageName: String,
+    val id: Long,
+    val bundleId: String,
     val name: String,
-    val summary: String,
+    val subtitle: String,
     val iconUrl: String?,
-    val license: String?,
+    val developer: String,
+    val genre: String,
+    val age: String,
+    val rating: Double,
+    val ratingCount: Long,
+    val screenshots: List<String>,
+    val description: String,
+    val releaseNotes: String?,
+    val version: String?,
+    val updated: String?,
+    val sizeBytes: Long,
+    val price: String?,
+    val languages: List<String>,
 )
+
+data class Section(val title: String, val subtitle: String, val term: String)
 
 enum class Mirror(val title: String) {
     AUTO("Авто"),

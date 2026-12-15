@@ -53,4 +53,6 @@ dependencies {
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

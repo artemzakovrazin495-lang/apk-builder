@@ -22,4 +22,7 @@ object Prefs {
         (sp(c).getString("favs", "ru,en") ?: "").split(",").filter { it.isNotBlank() }
 
     fun setFavLangs(c: Context, l: List<String>) = sp(c).edit().putString("favs", l.joinToString(",")).apply()
+
+    fun engine(c: Context): String = sp(c).getString("engine", "auto") ?: "auto"
+    fun setEngine(c: Context, e: String) = sp(c).edit().putString("engine", e).apply()
 }
