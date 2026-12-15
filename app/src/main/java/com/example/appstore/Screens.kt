@@ -621,24 +621,26 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
 @Composable
 fun MirrorMenu(selected: Mirror, status: Map<Mirror, MirrorStatus>, onPick: (Mirror) -> Unit, onRefresh: () -> Unit) {
     val shape = RoundedCornerShape(26.dp)
-    Column(Modifier.width(320.dp).clip(shape).background(C.Glass).border(1.dp, C.Border, shape).padding(10.dp)) {
+    Column(Modifier.width(320.dp).heightIn(max = 460.dp).clip(shape).background(C.Glass).border(1.dp, C.Border, shape).padding(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Зеркало загрузки", fontSize = 13.sp, color = C.Gray, modifier = Modifier.weight(1f))
             Icon(Icons.Filled.Refresh, "Обновить", Modifier.size(20.dp).clickable(onClick = onRefresh), tint = C.Gray)
         }
-        Mirror.values().filter { it != Mirror.FDROID && it != Mirror.IZZY }.forEach { m ->
-            val sel = m == selected
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
-                    .clickable { onPick(m) }.padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(m.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (m != Mirror.AUTO) PingBadge(status[m])
-                if (sel) {
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(Mirror.values().filter { it != Mirror.FDROID && it != Mirror.IZZY }, key = { it.name }) { m ->
+                val sel = m == selected
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
+                        .clickable { onPick(m) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(m.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (m != Mirror.AUTO) PingBadge(status[m])
+                    if (sel) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
+                    }
                 }
             }
         }
