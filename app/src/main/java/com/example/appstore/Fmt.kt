@@ -29,3 +29,12 @@ fun ageWord(age: String): Pair<String, String> = when (age) {
     "17+" -> "Только со взрослыми" to "17+"
     else -> (age.ifBlank { "—" }) to "Возраст"
 }
+
+fun priceLabel(app: StoreApp): String {
+    val p = app.price
+    return if (p.isNullOrBlank() || p.equals("Бесплатно", true) || p.equals("Free", true) || p.equals("Gratis", true)) {
+        "ЗАГРУЗИТЬ"
+    } else {
+        p
+    }
+}
