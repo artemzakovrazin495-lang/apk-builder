@@ -3,6 +3,8 @@ package com.example.bootloaderunlocker
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
+import rikka.shizuku.Shizuku
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -45,6 +47,26 @@ private fun UnlockerScreen() {
     val androidVersion = Build.VERSION.RELEASE.orEmpty()
     val fingerprint = Build.DISPLAY.orEmpty()
     var expanded by remember { mutableStateOf(false) }
+    var shizukuStatus by remember { mutableStateOf("Не проверено") }
+    val permissionListener = remember {
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == 4102) {
+                shizukuStatus = if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    "Разрешение выдано" else "Разрешение отклонено"
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        Shizuku.addRequestPermissionResultListener(permissionListener)
+        onDispose { Shizuku.removeRequestPermissionResultListener(permissionListener) }
+    }
+    fun refreshShizuku() {
+        shizukuStatus = when {
+            !Shizuku.pingBinder() -> "Shizuku не запущен"
+            Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED -> "Разрешение выдано"
+            else -> "Shizuku запущен, разрешение не выдано"
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -95,6 +117,27 @@ private fun UnlockerScreen() {
                     InfoLine("Сборка", fingerprint.ifBlank { "Недоступна" })
                     InfoLine("Профиль", "Xiaomi 17T / HyperOS")
                     InfoLine("Версия из твоего скриншота", "4.0.8.0.XPTMIXM.D02")
+                }
+            }
+
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("SHIZUKU", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                    Text("Статус: $shizukuStatus", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Shizuku используется только для безопасной диагностики. Даже с выданным разрешением он не снимает блокировку загрузчика и не обходит авторизацию Xiaomi.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                    Button(onClick = {
+                        refreshShizuku()
+                        if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            Shizuku.requestPermission(4102)
+                        } else if (!Shizuku.pingBinder()) {
+                            Toast.makeText(context, "Сначала запусти Shizuku и включи его службу", Toast.LENGTH_LONG).show()
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Проверить / запросить разрешение")
+                    }
+                    OutlinedButton(onClick = { refreshShizuku() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Обновить статус Shizuku")
+                    }
                 }
             }
 
