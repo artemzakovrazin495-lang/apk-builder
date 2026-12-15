@@ -90,8 +90,10 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -295,6 +297,9 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
 
     var mirror by remember { mutableStateOf(Mirror.AUTO) }
     var menu by remember { mutableStateOf(false) }
+    var engine by remember { mutableStateOf(Prefs.engine(ctx)) }
+    var rootOk by remember { mutableStateOf(false) }
+    var engineMenu by remember { mutableStateOf(false) }
     val status = remember { mutableStateMapOf<Mirror, MirrorStatus>() }
     var size by remember { mutableStateOf(0L) }
     var dl by remember { mutableStateOf<DlState>(DlState.Idle) }
@@ -320,6 +325,10 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     LaunchedEffect(app.packageName) {
         refreshPings()
         shots = Repo.screenshots(app.packageName)
+    }
+
+    LaunchedEffect(engineMenu) {
+        if (engineMenu) rootOk = withContext(Dispatchers.IO) { SilentInstaller.rootReady() }
     }
 
     fun chosen(): Pair<Mirror, MirrorStatus.Ok>? {
@@ -367,6 +376,11 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                 val cached = Installer.cachedApk(ctx, app.packageName)
                 val f = cached ?: Installer.download(ctx, pick.second.apkUrl!!, app.packageName) {
                     dl = DlState.Downloading(it)
+                }
+                if (SilentInstaller.install(ctx, f, engine)) {
+                    installed = Installer.installedVersion(ctx, app.packageName)
+                    dl = DlState.Idle
+                    return@launch
                 }
                 if (!Installer.canInstall(ctx)) {
                     dl = DlState.Idle
@@ -420,6 +434,13 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     }
 
     BackHandler(enabled = viewer != null) { viewer = null }
+
+    val engineTitle = when (engine) {
+        "shizuku" -> "Shizuku"
+        "root" -> "Root"
+        "standard" -> "Обычный"
+        else -> "Авто"
+    }
 
     LaunchedEffect(app.packageName) {
         InstallEvents.flow.collect { r ->
@@ -515,6 +536,26 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.apkmirror.com/?post_type=app_release&searchtype=apk&s=$query")))
                     }
                     Chip("Google Play", Icons.Filled.NorthEast) { Installer.openGooglePlay(ctx, app.packageName) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box {
+                    Chip("Установщик: $engineTitle", Icons.Filled.ExpandMore) { engineMenu = true }
+                    if (engineMenu) {
+                        val dy = with(LocalDensity.current) { 44.dp.roundToPx() }
+                        Popup(
+                            alignment = Alignment.TopStart,
+                            offset = IntOffset(0, dy),
+                            onDismissRequest = { engineMenu = false },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            EngineMenu(engine, rootOk) { selected ->
+                                engine = selected
+                                Prefs.setEngine(ctx, selected)
+                                if (selected == "shizuku" && !SilentInstaller.shizukuReady()) SilentInstaller.requestShizuku()
+                                engineMenu = false
+                            }
+                        }
+                    }
                 }
             }
 
@@ -613,6 +654,37 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
         }
 
         viewer?.let { start -> ScreenshotViewer(shots, start) { viewer = null } }
+    }
+}
+
+@Composable
+fun EngineMenu(current: String, rootOk: Boolean, onPick: (String) -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    val shizuku = when {
+        SilentInstaller.shizukuReady() -> " ✓"
+        SilentInstaller.shizukuRunning() -> " (нужно разрешение)"
+        else -> " (не запущен)"
+    }
+    val choices = listOf(
+        "auto" to "Авто (Shizuku → Root → обычный)",
+        "shizuku" to "Shizuku (без окна)$shizuku",
+        "root" to ("Root (без окна)" + if (rootOk) " ✓" else ""),
+        "standard" to "Обычный (с подтверждением)",
+    )
+    Column(Modifier.width(300.dp).heightIn(max = 360.dp).clip(shape).background(C.Glass).border(1.dp, C.Border, shape).padding(10.dp)) {
+        Text("Установщик", fontSize = 13.sp, color = C.Gray, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+        choices.forEach { (id, label) ->
+            val selected = id == current
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(if (selected) Color(0x33FFFFFF) else Color.Transparent)
+                    .clickable { onPick(id) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (selected) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
+            }
+        }
     }
 }
 
