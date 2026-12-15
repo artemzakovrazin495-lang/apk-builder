@@ -3,12 +3,10 @@ package com.example.appstore
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -44,12 +40,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -57,6 +53,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -66,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -75,107 +73,59 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
-private val SECTIONS: Map<Tab, List<Section>> = mapOf(
-    Tab.TODAY to listOf(
-        Section("Откройте Arcade", "Отобранные игры, в которые стоит сыграть", "arcade game"),
-        Section("На базе ИИ", "Интеллектуальные возможности в лучших приложениях", "ai assistant"),
-        Section("Незаменимое на каждый день", "Обновлённые инструменты и фавориты дня", "daily tools"),
-    ),
-    Tab.GAMES to listOf(
-        Section("Экшен", "Динамичные игры на любой вкус", "action game"),
-        Section("Головоломки", "Размять мозги", "puzzle game"),
-        Section("Гонки", "Скорость и адреналин", "racing game"),
-    ),
-    Tab.APPS to listOf(
-        Section("Продуктивность", "Делайте больше за меньшее время", "productivity"),
-        Section("Фото и видео", "Снимайте и редактируйте", "photo editor"),
-        Section("Музыка", "Слушайте и открывайте новое", "music player"),
-    ),
-    Tab.ARCADE to listOf(
-        Section("Новинки Arcade", "Свежие игры без рекламы", "arcade"),
-        Section("Для всей семьи", "Играйте вместе", "family game"),
-        Section("Приключения", "Исследуйте новые миры", "adventure game"),
-    ),
-)
-
-// ───────────────────────── Строки и карточки ─────────────────────────
-
-@Composable
-fun CompactRow(app: StoreApp, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(app.iconUrl, 64)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(app.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(app.genre, fontSize = 13.sp, color = C.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        GetPill(priceLabel(app), onClick)
-    }
-}
+// ───────────────────────── Карточка в списке ─────────────────────────
 
 @Composable
 fun AppCard(app: StoreApp, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) {
+    val shots by produceState<List<String>>(emptyList(), app.packageName) {
+        value = Repo.screenshots(app.packageName)
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(26.dp)).clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(app.iconUrl, 92)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(app.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(app.subtitle, fontSize = 14.sp, color = C.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (app.ratingCount > 0) {
-                    Spacer(Modifier.height(4.dp))
-                    Stars(app.rating, app.ratingCount)
-                }
+                Text(app.summary, fontSize = 14.sp, color = C.Gray, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(10.dp))
-            GetPill(priceLabel(app), onClick)
+            GetPill("ЗАГРУЗИТЬ", onClick)
         }
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Person, null, Modifier.size(14.dp), tint = C.Gray)
             Spacer(Modifier.width(4.dp))
             Text(
-                listOf(app.developer, app.genre, ageWord(app.age).first).filter { it.isNotBlank() }.joinToString(" · "),
+                (app.license ?: "Открытый код") + " · " + app.packageName,
                 fontSize = 12.sp, color = C.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        val shots = app.screenshots.take(3)
         if (shots.isNotEmpty()) {
             Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                shots.forEach { url ->
+                shots.take(3).forEach { url ->
                     AsyncImage(
                         model = url,
                         contentDescription = null,
@@ -183,7 +133,7 @@ fun AppCard(app: StoreApp, onClick: () -> Unit) {
                         modifier = Modifier.weight(1f).aspectRatio(0.56f).clip(RoundedCornerShape(16.dp)).background(C.Card),
                     )
                 }
-                repeat(3 - shots.size) { Spacer(Modifier.weight(1f)) }
+                repeat(3 - shots.take(3).size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -191,68 +141,71 @@ fun AppCard(app: StoreApp, onClick: () -> Unit) {
 
 // ───────────────────────── Сегодня / Игры / Приложения / Arcade ─────────────────────────
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun SectionBlock(s: Section, apps: List<StoreApp>, onOpen: (StoreApp) -> Unit) {
-    Column(Modifier.padding(top = 22.dp)) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(s.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(2.dp))
-            Icon(Icons.Filled.ChevronRight, null, Modifier.size(22.dp), tint = C.Gray)
-        }
-        Text(s.subtitle, fontSize = 14.sp, color = C.Gray, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp))
-        if (apps.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(180.dp), Alignment.Center) { CircularProgressIndicator(color = C.Blue) }
-        } else {
-            val pages = apps.chunked(3)
-            val w = LocalConfiguration.current.screenWidthDp.dp - 56.dp
-            val state = rememberLazyListState()
-            LazyRow(
-                state = state,
-                flingBehavior = rememberSnapFlingBehavior(state),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(pages) { page ->
-                    Column(Modifier.width(w)) { page.forEach { a -> CompactRow(a) { onOpen(a) } } }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun FeedScreen(tab: Tab, vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
-    val secs = SECTIONS[tab].orEmpty()
+    val apps = vm.feeds[tab].orEmpty()
     val dateLine = remember { SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(Date()).uppercase() }
-    LaunchedEffect(tab) { vm.loadSections(secs) }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 130.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 126.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                if (tab == Tab.TODAY) Text(dateLine, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.Gray)
+            Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
+                if (tab == Tab.TODAY) Text(dateLine, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.Gray)
                 Text(tab.title, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             }
         }
+        if (apps.isNotEmpty()) {
+            item {
+                val featured = apps.first()
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF243C65), Color(0xFF151B2B), Color(0xFF35244A))))
+                        .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(28.dp))
+                        .clickable { onOpen(featured) }.padding(18.dp)
+                ) {
+                    Text(if (tab == Tab.TODAY) "ВЫБОР РЕДАКЦИИ" else "РЕКОМЕНДУЕМ", color = Color(0xFF9FC8FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(featured.name, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(5.dp))
+                            Text(featured.summary, fontSize = 14.sp, color = Color(0xFFD5D9E5), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(14.dp))
+                            Text("Подробнее  ›", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        AppIcon(featured.iconUrl, 104)
+                    }
+                }
+            }
+            item {
+                Text(
+                    when (tab) {
+                        Tab.TODAY -> "Популярное сегодня"
+                        Tab.GAMES -> "Игры, которые стоит попробовать"
+                        Tab.APPS -> "Приложения для тебя"
+                        Tab.ARCADE -> "Играй и открывай новое"
+                        Tab.SEARCH -> "Результаты"
+                    },
+                    fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                )
+            }
+        }
+        if (vm.loading && apps.isEmpty()) {
+            item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = C.Blue) } }
+        }
         val err = vm.error
-        if (err != null && secs.all { vm.sections[it.term].isNullOrEmpty() }) {
-            item { Text("Не удалось загрузить: $err", color = C.Red, modifier = Modifier.padding(16.dp)) }
+        if (err != null && apps.isEmpty()) {
+            item { Text("Не удалось загрузить: $err", color = C.Red) }
         }
-        secs.forEach { s ->
-            item(key = s.term) { SectionBlock(s, vm.sections[s.term].orEmpty(), onOpen) }
-        }
+        items(apps, key = { it.packageName }) { app -> AppCard(app) { onOpen(app) } }
     }
 }
 
 // ───────────────────────── Поиск ─────────────────────────
-
-private fun suggestionText(s: String, q: String): AnnotatedString = buildAnnotatedString {
-    if (q.isNotEmpty() && s.startsWith(q)) {
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append(q) }
-        withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = Color(0xFFC7C7CC))) { append(s.substring(q.length)) }
-    } else {
-        withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = Color(0xFFC7C7CC))) { append(s) }
-    }
-}
 
 @Composable
 fun SearchScreen(vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
@@ -276,7 +229,8 @@ fun SearchScreen(vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).height(48.dp).clip(CircleShape).background(C.Card).padding(horizontal = 14.dp),
+                Modifier.weight(1f).height(48.dp).clip(CircleShape).background(C.Card).border(1.dp, C.Border, CircleShape)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.Search, null, tint = C.Gray)
@@ -285,7 +239,7 @@ fun SearchScreen(vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
                     if (vm.query.isEmpty()) Text("Игры, приложения и другое", color = C.Gray, fontSize = 16.sp)
                     BasicTextField(
                         value = vm.query,
-                        onValueChange = { vm.onQueryChange(it) },
+                        onValueChange = { vm.query = it },
                         singleLine = true,
                         textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
                         cursorBrush = SolidColor(C.Blue),
@@ -294,31 +248,15 @@ fun SearchScreen(vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
                         modifier = Modifier.fillMaxWidth().focusRequester(fr),
                     )
                 }
-                if (vm.query.isNotEmpty()) {
-                    Icon(
-                        Icons.Filled.Close, "Очистить", Modifier.size(20.dp).clickable { vm.onQueryChange("") },
-                        tint = C.Gray,
-                    )
-                } else {
-                    Icon(Icons.Filled.Mic, null, tint = C.Gray)
-                }
+                Icon(Icons.Filled.Mic, null, tint = C.Gray)
             }
             Spacer(Modifier.width(10.dp))
             CircleButton(Icons.Filled.Close, "Закрыть") { vm.clearSearch(); focus.clearFocus() }
         }
 
         val err = vm.error
-        val q = vm.query.trim()
         when {
-            vm.searched -> when {
-                vm.loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = C.Blue) }
-                err != null -> Text("Не удалось загрузить: $err", color = C.Red, modifier = Modifier.padding(top = 16.dp))
-                vm.results.isEmpty() -> Text("Ничего не найдено", color = C.Gray, modifier = Modifier.padding(top = 16.dp))
-                else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 130.dp)) {
-                    items(vm.results, key = { it.id }) { app -> AppCard(app) { onOpen(app) } }
-                }
-            }
-            q.isEmpty() -> {
+            !vm.searched -> {
                 Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Недавние запросы", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     if (recents.isNotEmpty()) {
@@ -336,21 +274,11 @@ fun SearchScreen(vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
                     }
                 }
             }
-            else -> {
-                val ql = q.lowercase()
-                Column(Modifier.padding(top = 12.dp)) {
-                    (listOf(ql) + vm.suggestions.map { it.lowercase() }).distinct().forEach { s ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { doSearch(s) }.padding(vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Filled.Search, null, Modifier.size(16.dp), tint = C.Gray)
-                            Spacer(Modifier.width(14.dp))
-                            Text(suggestionText(s, ql), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
-                    }
-                }
+            vm.loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = C.Blue) }
+            err != null -> Text("Не удалось загрузить: $err", color = C.Red, modifier = Modifier.padding(top = 16.dp))
+            vm.results.isEmpty() -> Text("Ничего не найдено", color = C.Gray, modifier = Modifier.padding(top = 16.dp))
+            else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp)) {
+                items(vm.results, key = { it.packageName }) { app -> AppCard(app) { onOpen(app) } }
             }
         }
     }
@@ -358,118 +286,87 @@ fun SearchScreen(vm: StoreViewModel, onOpen: (StoreApp) -> Unit) {
 
 // ───────────────────────── Страница приложения ─────────────────────────
 
-private data class Stat(val label: String, val value: String, val sub: String, val stars: Double? = null)
-
-@Composable
-private fun Modifier.menuAt(anchor: IntOffset, widthDp: Int): Modifier {
-    val screenW = LocalConfiguration.current.screenWidthDp
-    val density = LocalDensity.current
-    val maxX = with(density) { (screenW - widthDp - 16).dp.roundToPx() }.coerceAtLeast(0)
-    return this.offset { IntOffset(anchor.x.coerceIn(0, maxX), anchor.y + 8.dp.roundToPx()) }
-}
+private data class Stat(val label: String, val value: String, val sub: String)
 
 @Composable
 fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var res by remember { mutableStateOf<Resolved?>(null) }
-    var resolved by remember { mutableStateOf(false) }
     var mirror by remember { mutableStateOf(Mirror.AUTO) }
-    var engine by remember { mutableStateOf(Prefs.engine(ctx)) }
-    var rootOk by remember { mutableStateOf(false) }
-    var openMenu by remember { mutableStateOf(0) } // 0 нет, 1 зеркало, 2 язык, 3 установщик
-    val anchors = remember { mutableStateMapOf<Int, IntOffset>() }
+    var menu by remember { mutableStateOf(false) }
     val status = remember { mutableStateMapOf<Mirror, MirrorStatus>() }
     var size by remember { mutableStateOf(0L) }
     var dl by remember { mutableStateOf<DlState>(DlState.Idle) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var installed by remember { mutableStateOf<Long?>(null) }
+    var installed by remember { mutableStateOf(Installer.installedVersion(ctx, app.packageName)) }
+    var shots by remember { mutableStateOf<List<String>>(emptyList()) }
     var viewer by remember { mutableStateOf<Int?>(null) }
 
+    var langMenu by remember { mutableStateOf(false) }
     var lang by remember { mutableStateOf(Prefs.lang(ctx)) }
     var favs by remember { mutableStateOf(Prefs.favLangs(ctx)) }
-    var notes by remember { mutableStateOf(app.releaseNotes) }
+    var text by remember { mutableStateOf(app.summary) }
     var translating by remember { mutableStateOf(false) }
     var tError by remember { mutableStateOf<String?>(null) }
-    var descExpanded by remember { mutableStateOf(false) }
 
-    fun refreshPings(r: Resolved?) {
-        Mirror.values().filter { it.kind != Kind.AUTO }.forEach { m ->
+    fun refreshPings() {
+        Mirror.values().filter { it != Mirror.AUTO }.forEach { m ->
             status[m] = MirrorStatus.Checking
-            scope.launch { status[m] = Repo.probe(m, r) }
+            scope.launch { status[m] = Repo.probe(m, app.packageName) }
         }
     }
 
-    LaunchedEffect(app.id) {
-        val r = Repo.resolve(app)
-        res = r
-        resolved = true
-        refreshPings(r)
-    }
-
-    LaunchedEffect(openMenu) {
-        if (openMenu == 3) rootOk = withContext(Dispatchers.IO) { SilentInstaller.rootReady() }
+    LaunchedEffect(app.packageName) {
+        refreshPings()
+        shots = Repo.screenshots(app.packageName)
     }
 
     fun chosen(): Pair<Mirror, MirrorStatus.Ok>? {
-        fun ok(m: Mirror): MirrorStatus.Ok? = (status[m] as? MirrorStatus.Ok)?.takeIf { it.apkUrl != null }
-        if (mirror != Mirror.AUTO) return ok(mirror)?.let { mirror to it }
-        // Авто: самый быстрый из F-Droid-зеркал (подписи F-Droid), если нет — Aptoide
-        val fd = Mirror.values().filter { it.kind == Kind.FDROID }
-            .mapNotNull { m -> ok(m)?.let { m to it } }
-            .minByOrNull { it.second.ms }
-        return fd ?: ok(Mirror.APTOIDE)?.let { Mirror.APTOIDE to it }
+        if (mirror == Mirror.AUTO) {
+            return listOf(Mirror.FDROID, Mirror.IZZY)
+                .mapNotNull { m -> (status[m] as? MirrorStatus.Ok)?.takeIf { it.apkUrl != null }?.let { m to it } }
+                .minByOrNull { it.second.ms }
+        }
+        val ok = status[mirror] as? MirrorStatus.Ok ?: return null
+        return if (ok.apkUrl != null) mirror to ok else null
     }
 
     val pickNow = chosen()
     LaunchedEffect(pickNow?.second?.apkUrl) {
-        size = pickNow?.second?.size?.takeIf { it > 0 } ?: pickNow?.second?.apkUrl?.let { Repo.apkSize(it) } ?: 0L
-    }
-    LaunchedEffect(pickNow?.second?.pkg) {
-        installed = Installer.installedVersion(ctx, pickNow?.second?.pkg ?: app.bundleId)
+        size = pickNow?.second?.apkUrl?.let { Repo.apkSize(it) } ?: 0L
     }
 
     fun install() {
-        val pick = chosen()
-        if (pick == null) {
-            dl = DlState.Failed(if (!resolved || status.values.any { it is MirrorStatus.Checking }) "Проверяю зеркала… попробуйте ещё раз" else "Этого приложения нет на доступных зеркалах")
+        if (mirror == Mirror.GOOGLE_PLAY) {
+            Installer.openGooglePlay(ctx, app.packageName)
+            return
+        }
+        if (mirror !in listOf(Mirror.AUTO, Mirror.FDROID, Mirror.IZZY)) {
+            Repo.discoveryUrl(mirror, app.packageName)?.let { url ->
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            }
             return
         }
         job = scope.launch {
             dl = DlState.Downloading(0f)
             try {
-                val candidates = if (mirror != Mirror.AUTO) {
-                    listOf(pick)
-                } else {
-                    Mirror.values()
-                        .filter { it.kind != Kind.AUTO }
-                        .mapNotNull { m -> (status[m] as? MirrorStatus.Ok)?.takeIf { it.apkUrl != null }?.let { m to it } }
-                        .distinctBy { it.second.apkUrl }
-                        .sortedBy { it.second.ms }
-                }
-                var downloaded: java.io.File? = null
-                var pkg: String? = null
-                var lastError: Exception? = null
-                for ((_, info) in candidates) {
-                    val candidatePkg = info.pkg ?: continue
-                    try {
-                        dl = DlState.Downloading(0f)
-                        downloaded = Installer.download(ctx, info.apkUrl!!, candidatePkg) { dl = DlState.Downloading(it) }
-                        pkg = candidatePkg
-                        break
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        lastError = e
+                // В режиме «Авто» ждём проверки зеркал и сами выбираем доступное APK.
+                var pick = chosen()
+                if (pick == null && mirror == Mirror.AUTO) {
+                    var attempts = 0
+                    while (attempts < 60 && status.values.any { it is MirrorStatus.Checking }) {
+                        delay(250)
+                        pick = chosen()
+                        if (pick != null) break
+                        attempts++
                     }
                 }
-                val apk = downloaded ?: throw (lastError ?: java.io.IOException("Все проверенные зеркала недоступны"))
-                val packageId = pkg ?: throw java.io.IOException("Не удалось определить пакет")
-                if (SilentInstaller.install(ctx, apk, engine)) {
-                    installed = Installer.installedVersion(ctx, packageId)
-                    dl = DlState.Idle
-                    return@launch
+                if (pick == null) throw IllegalStateException("Для этого приложения не найден прямой APK. Попробуй Google Play.")
+                // APK загружается прямо в приложение; браузер не открывается.
+                val cached = Installer.cachedApk(ctx, app.packageName)
+                val f = cached ?: Installer.download(ctx, pick.second.apkUrl!!, app.packageName) {
+                    dl = DlState.Downloading(it)
                 }
                 if (!Installer.canInstall(ctx)) {
                     dl = DlState.Idle
@@ -477,33 +374,42 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                     return@launch
                 }
                 dl = DlState.Installing
-                Installer.installSession(ctx, apk, packageId)
+                Installer.installSession(ctx, f, app.packageName)
             } catch (e: CancellationException) {
                 dl = DlState.Idle
                 throw e
             } catch (e: Exception) {
-                dl = DlState.Failed(e.message ?: "Не удалось скачать APK с доступных зеркал")
+                dl = DlState.Failed(e.message ?: "Ошибка загрузки")
             }
         }
     }
 
     fun primary() {
+        if (mirror == Mirror.GOOGLE_PLAY) {
+            Installer.openGooglePlay(ctx, app.packageName)
+            return
+        }
+        if (mirror !in listOf(Mirror.AUTO, Mirror.FDROID, Mirror.IZZY)) {
+            Repo.discoveryUrl(mirror, app.packageName)?.let { url ->
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            }
+            return
+        }
         val inst = installed
         val latest = chosen()?.second?.versionCode ?: 0L
         if (inst != null && latest <= inst) {
-            Installer.launch(ctx, chosen()?.second?.pkg ?: app.bundleId)
+            Installer.launch(ctx, app.packageName)
             return
         }
         install()
     }
 
     fun translate() {
-        val src = app.releaseNotes ?: app.description
         translating = true
         tError = null
         scope.launch {
             try {
-                notes = Translator.translate(src, lang)
+                text = Translator.translate(app.summary, lang)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -513,15 +419,12 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = viewer != null || openMenu != 0) {
-        if (viewer != null) viewer = null else openMenu = 0
-    }
+    BackHandler(enabled = viewer != null) { viewer = null }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(app.packageName) {
         InstallEvents.flow.collect { r ->
-            val pkg = chosen()?.second?.pkg ?: app.bundleId
-            if (r.pkg == pkg) {
-                installed = Installer.installedVersion(ctx, pkg)
+            if (r.pkg == app.packageName) {
+                installed = Installer.installedVersion(ctx, app.packageName)
                 dl = when (r.status) {
                     PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> DlState.Idle
                     else -> DlState.Failed(r.message ?: "Не удалось установить")
@@ -530,66 +433,20 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
         }
     }
 
-    val engineTitle = when (engine) {
-        "shizuku" -> "Shizuku"
-        "root" -> "Root"
-        "standard" -> "Обычный"
-        else -> "Авто"
-    }
-
-    BackdropBox(
-        Modifier.fillMaxSize().background(C.Bg),
-        overlay = {
-            Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 8.dp)) {
-                CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onBack)
-            }
-            if (openMenu != 0) {
-                Box(
-                    Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        openMenu = 0
-                    }
-                )
-                val a = anchors[openMenu] ?: IntOffset.Zero
-                when (openMenu) {
-                    1 -> MirrorMenu(
-                        Modifier.menuAt(a, 320), mirror, status,
-                        onPick = { mirror = it; openMenu = 0 },
-                        onRefresh = { refreshPings(res) },
-                    )
-                    2 -> LanguageMenu(
-                        Modifier.menuAt(a, 300), lang, favs,
-                        onPick = { lang = it; Prefs.setLang(ctx, it); openMenu = 0; translate() },
-                        onFav = { tag ->
-                            favs = if (tag in favs) favs - tag else favs + tag
-                            Prefs.setFavLangs(ctx, favs)
-                        },
-                    )
-                    3 -> EngineMenu(
-                        Modifier.menuAt(a, 300), engine, rootOk,
-                        onPick = {
-                            engine = it
-                            Prefs.setEngine(ctx, it)
-                            if (it == "shizuku" && !SilentInstaller.shizukuReady()) SilentInstaller.requestShizuku()
-                            openMenu = 0
-                        },
-                    )
-                }
-            }
-            viewer?.let { ScreenshotViewer(app.screenshots, it) { viewer = null } }
-        },
-    ) {
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Spacer(Modifier.height(64.dp))
+            CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onBack)
+            Spacer(Modifier.height(16.dp))
 
-            Row(verticalAlignment = Alignment.Top) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(28.dp)).padding(16.dp), verticalAlignment = Alignment.Top) {
                 AppIcon(app.iconUrl, 118)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(app.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(app.subtitle, fontSize = 15.sp, color = C.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.summary, fontSize = 15.sp, color = C.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val d = dl
@@ -614,6 +471,8 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                             val latest = pickNow?.second?.versionCode ?: 0L
                             val inst = installed
                             val label = when {
+                                mirror == Mirror.GOOGLE_PLAY -> "В PLAY"
+                                mirror !in listOf(Mirror.AUTO, Mirror.FDROID, Mirror.IZZY) -> "ОТКРЫТЬ ПОИСК"
                                 inst != null && latest > inst -> "ОБНОВИТЬ"
                                 inst != null -> "ОТКРЫТЬ"
                                 else -> "ЗАГРУЗИТЬ"
@@ -625,7 +484,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                             Icons.Filled.IosShare, "Поделиться", tint = C.Blue,
                             modifier = Modifier.size(26.dp).clickable {
                                 val i = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                    .putExtra(Intent.EXTRA_TEXT, "${app.name} — ${app.developer}")
+                                    .putExtra(Intent.EXTRA_TEXT, "https://f-droid.org/packages/${app.packageName}")
                                 ctx.startActivity(Intent.createChooser(i, null))
                             },
                         )
@@ -635,62 +494,59 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
 
             (dl as? DlState.Failed)?.let { Text(it.message, color = C.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
 
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.onGloballyPositioned {
-                    val p = it.positionInRoot()
-                    anchors[1] = IntOffset(p.x.roundToInt(), (p.y + it.size.height).roundToInt())
-                }) { Chip("Зеркало: ${mirror.title}", Icons.Filled.ExpandMore) { openMenu = 1 } }
+            Spacer(Modifier.height(12.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Источник загрузки", fontSize = 12.sp, color = C.Gray)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        when {
+                            pickNow != null -> "Авто · ${pickNow.first.title}"
+                            status.values.any { it is MirrorStatus.Checking } -> "Ищем источник…"
+                            else -> "Автоматический выбор"
+                        },
+                        fontSize = 12.sp, color = C.Blue, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("APKMirror", Icons.Filled.NorthEast) {
+                        val query = java.net.URLEncoder.encode(app.name, "UTF-8")
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.apkmirror.com/?post_type=app_release&searchtype=apk&s=$query")))
+                    }
+                    Chip("Google Play", Icons.Filled.NorthEast) { Installer.openGooglePlay(ctx, app.packageName) }
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.onGloballyPositioned {
-                val p = it.positionInRoot()
-                anchors[3] = IntOffset(p.x.roundToInt(), (p.y + it.size.height).roundToInt())
-            }) { Chip("Установщик: $engineTitle", Icons.Filled.ExpandMore) { openMenu = 3 } }
 
             Spacer(Modifier.height(16.dp))
             Divider1()
 
-            val (ageMain, ageSub) = ageWord(app.age)
+            val info = pickNow?.second
+                ?: (status[Mirror.FDROID] as? MirrorStatus.Ok)
+                ?: (status[Mirror.IZZY] as? MirrorStatus.Ok)
             val cells = buildList {
-                if (app.ratingCount > 0) {
-                    add(Stat("ОЦЕНОК: " + compactCount(app.ratingCount).uppercase(), "%.1f".format(app.rating), "", app.rating))
-                }
-                add(Stat("ВОЗРАСТ", ageMain, ageSub))
-                if (app.genre.isNotBlank()) add(Stat("ЖАНР", app.genre, "Категория"))
-                if (app.developer.isNotBlank()) add(Stat("РАЗРАБОТЧИК", app.developer, ""))
-                app.languages.firstOrNull()?.let {
-                    add(Stat("ЯЗЫК", it, if (app.languages.size > 1) "+ ${app.languages.size - 1}" else ""))
-                }
-                val bytes = if (app.sizeBytes > 0) app.sizeBytes else size
-                if (bytes > 0) add(Stat("РАЗМЕР", "%.1f".format(bytes / 1048576.0), "МБ"))
+                info?.let { o -> o.versionName?.let { add(Stat("ВЕРСИЯ", it, "сборка ${o.versionCode}")) } }
+                app.license?.let { add(Stat("ЛИЦЕНЗИЯ", it, "Открытый код")) }
+                if (size > 0) add(Stat("РАЗМЕР", "%.1f".format(size / 1048576.0), "МБ"))
+                add(Stat("ИСТОЧНИК", (pickNow?.first ?: mirror).title, "Зеркало"))
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(22.dp)).horizontalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
                 cells.forEachIndexed { i, s ->
                     if (i > 0) Box(Modifier.padding(vertical = 4.dp).width(1.dp).height(52.dp).background(C.Card2))
-                    Column(Modifier.widthIn(min = 120.dp, max = 190.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(s.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = C.Gray, maxLines = 1)
-                        Text(
-                            s.value, fontSize = if (s.value.length > 12) 15.sp else 20.sp,
-                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        if (s.stars != null) Stars(s.stars, 0, 12) else Text(s.sub, fontSize = 12.sp, color = C.Gray, maxLines = 1)
+                    Column(Modifier.widthIn(min = 120.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(s.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = C.Gray)
+                        Text(s.value, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        Text(s.sub, fontSize = 12.sp, color = C.Gray)
                     }
                 }
             }
             Divider1()
 
-            val shownNotes = notes
-            if (shownNotes != null) {
-                Spacer(Modifier.height(18.dp))
-                Text("Что нового", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(2.dp))
-                Row {
-                    Text(app.version?.let { "Версия $it" } ?: "", fontSize = 14.sp, color = C.Gray, modifier = Modifier.weight(1f))
-                    Text(fmtDate(app.updated) ?: "", fontSize = 14.sp, color = C.Gray)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(shownNotes, fontSize = 15.sp, maxLines = 8, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(18.dp))
+            Text("Описание", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0x332F333D), Color(0x1AFFFFFF)))).border(1.dp, C.Border, RoundedCornerShape(22.dp)).padding(16.dp)) {
+                Text(text, fontSize = 15.sp, lineHeight = 23.sp)
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -700,19 +556,37 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                     Text(if (translating) "Перевожу…" else "Перевести", color = C.Blue, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
                 Spacer(Modifier.width(12.dp))
-                Box(Modifier.onGloballyPositioned {
-                    val p = it.positionInRoot()
-                    anchors[2] = IntOffset(p.x.roundToInt(), (p.y + it.size.height).roundToInt())
-                }) { Chip(lang.uppercase(), Icons.Filled.ExpandMore) { openMenu = 2 } }
+                Box {
+                    Chip(lang.uppercase(), Icons.Filled.ExpandMore) { langMenu = true }
+                    if (langMenu) {
+                        val dy = with(LocalDensity.current) { 44.dp.roundToPx() }
+                        Popup(
+                            alignment = Alignment.TopStart,
+                            offset = IntOffset(0, dy),
+                            onDismissRequest = { langMenu = false },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            LanguageMenu(
+                                current = lang,
+                                favs = favs,
+                                onPick = { lang = it; Prefs.setLang(ctx, it); langMenu = false; translate() },
+                                onFav = { tag ->
+                                    favs = if (tag in favs) favs - tag else favs + tag
+                                    Prefs.setFavLangs(ctx, favs)
+                                },
+                            )
+                        }
+                    }
+                }
             }
             tError?.let { Text(it, color = C.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
 
-            if (app.screenshots.isNotEmpty()) {
+            if (shots.isNotEmpty()) {
                 Spacer(Modifier.height(22.dp))
                 Text("Предпросмотр", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 LazyRow(Modifier.fillMaxWidth().height(340.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    itemsIndexed(app.screenshots) { i, url ->
+                    itemsIndexed(shots) { i, url ->
                         AsyncImage(
                             model = url,
                             contentDescription = null,
@@ -727,97 +601,51 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.PhoneAndroid, null, Modifier.size(18.dp), tint = C.Gray)
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Filled.TabletAndroid, null, Modifier.size(18.dp), tint = C.Gray)
                 Spacer(Modifier.width(10.dp))
-                Text("Скриншоты из App Store", color = C.Gray, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("Телефон Android, планшет", color = C.Gray, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.Filled.ExpandMore, null, tint = C.Gray)
             }
-
-            if (app.description.isNotBlank()) {
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    app.description, fontSize = 15.sp,
-                    maxLines = if (descExpanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
-                )
-                if (!descExpanded) {
-                    Text(
-                        "ещё", color = C.Blue, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.align(Alignment.End).clickable { descExpanded = true }.padding(vertical = 4.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(app.developer, color = C.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("Разработчик", color = C.Gray, fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Android-пакет: " + (res?.fdroidPkg ?: res?.aptoide?.pkg ?: if (resolved) "не найден" else "ищу…"),
-                fontSize = 12.sp, color = C.Gray,
-            )
+            Spacer(Modifier.height(8.dp))
+            Text(app.packageName, fontSize = 12.sp, color = C.Gray)
             Spacer(Modifier.height(24.dp))
         }
+
+        viewer?.let { start -> ScreenshotViewer(shots, start) { viewer = null } }
     }
 }
 
-// ───────────────────────── Стеклянные меню ─────────────────────────
+// ───────────────────────── Шторка «Зеркало загрузки» ─────────────────────────
 
 @Composable
-fun MirrorMenu(modifier: Modifier, selected: Mirror, status: Map<Mirror, MirrorStatus>, onPick: (Mirror) -> Unit, onRefresh: () -> Unit) {
+fun MirrorMenu(selected: Mirror, status: Map<Mirror, MirrorStatus>, onPick: (Mirror) -> Unit, onRefresh: () -> Unit) {
     val shape = RoundedCornerShape(26.dp)
-    Column(modifier.width(320.dp).heightIn(max = 460.dp).glass(shape).padding(10.dp)) {
+    Column(Modifier.width(320.dp).clip(shape).background(C.Glass).border(1.dp, C.Border, shape).padding(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Зеркало загрузки", fontSize = 13.sp, color = C.Gray, modifier = Modifier.weight(1f))
             Icon(Icons.Filled.Refresh, "Обновить", Modifier.size(20.dp).clickable(onClick = onRefresh), tint = C.Gray)
         }
-        LazyColumn(Modifier.weight(1f, fill = false)) {
-            items(Mirror.values().toList(), key = { it.name }) { m ->
-                val sel = m == selected
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
-                        .clickable { onPick(m) }.padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(m.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (m.kind != Kind.AUTO) PingBadge(status[m])
-                    if (sel) {
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
-                    }
+        Mirror.values().filter { it != Mirror.FDROID && it != Mirror.IZZY }.forEach { m ->
+            val sel = m == selected
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
+                    .clickable { onPick(m) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(m.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (m != Mirror.AUTO) PingBadge(status[m])
+                if (sel) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
                 }
             }
         }
     }
 }
 
-@Composable
-fun EngineMenu(modifier: Modifier, current: String, rootOk: Boolean, onPick: (String) -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
-    val shizuku = when {
-        SilentInstaller.shizukuReady() -> " ✓"
-        SilentInstaller.shizukuRunning() -> " (нужно разрешение)"
-        else -> " (не запущен)"
-    }
-    val items = listOf(
-        "auto" to "Авто (Shizuku → Root → обычный)",
-        "shizuku" to "Shizuku (без окна)$shizuku",
-        "root" to ("Root (без окна)" + if (rootOk) " ✓" else ""),
-        "standard" to "Обычный (с подтверждением)",
-    )
-    Column(modifier.width(300.dp).glass(shape).padding(10.dp)) {
-        Text("Установщик", fontSize = 13.sp, color = C.Gray, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
-        items.forEach { (id, label) ->
-            val sel = id == current
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
-                    .clickable { onPick(id) }.padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (sel) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
-            }
-        }
-    }
-}
+// ───────────────────────── Выбор языка ─────────────────────────
 
 private data class Lang(val tag: String, val label: String)
 
@@ -832,7 +660,7 @@ private val LANGS = listOf(
 )
 
 @Composable
-fun LanguageMenu(modifier: Modifier, current: String, favs: List<String>, onPick: (String) -> Unit, onFav: (String) -> Unit) {
+fun LanguageMenu(current: String, favs: List<String>, onPick: (String) -> Unit, onFav: (String) -> Unit) {
     val shape = RoundedCornerShape(26.dp)
     var q by remember { mutableStateOf("") }
     val filtered = LANGS.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) }
@@ -840,7 +668,7 @@ fun LanguageMenu(modifier: Modifier, current: String, favs: List<String>, onPick
     val rest = filtered.filter { it.tag !in favs }
 
     @Composable
-    fun LangRow(l: Lang) {
+    fun Row1(l: Lang) {
         val isFav = l.tag in favs
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -858,9 +686,9 @@ fun LanguageMenu(modifier: Modifier, current: String, favs: List<String>, onPick
         }
     }
 
-    Column(modifier.width(300.dp).heightIn(max = 420.dp).glass(shape).padding(10.dp)) {
+    Column(Modifier.width(300.dp).heightIn(max = 420.dp).clip(shape).background(C.Glass).border(1.dp, C.Border, shape).padding(10.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(Color(0x33FFFFFF)).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(C.Card2).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = C.Gray)
@@ -877,10 +705,10 @@ fun LanguageMenu(modifier: Modifier, current: String, favs: List<String>, onPick
         LazyColumn(Modifier.weight(1f, fill = false)) {
             if (fav.isNotEmpty()) {
                 item { Text("ИЗБРАННОЕ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = C.Gray, modifier = Modifier.padding(10.dp, 12.dp, 10.dp, 4.dp)) }
-                items(fav, key = { it.tag }) { LangRow(it) }
+                items(fav, key = { it.tag }) { Row1(it) }
             }
             item { Text("ВСЕ ЯЗЫКИ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = C.Gray, modifier = Modifier.padding(10.dp, 12.dp, 10.dp, 4.dp)) }
-            items(rest, key = { it.tag }) { LangRow(it) }
+            items(rest, key = { it.tag }) { Row1(it) }
         }
     }
 }
