@@ -432,38 +432,57 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
 
     fun install() {
         val pick = chosen()
-        val pkg = pick?.second?.pkg
-        if (pick == null || pkg == null) {
-            if (!resolved || status.values.any { it is MirrorStatus.Checking }) {
-                dl = DlState.Failed("Проверяю зеркала… попробуйте ещё раз")
-            } else {
-                dl = DlState.Failed("Этого приложения нет на доступных зеркалах")
-            }
+        if (pick == null) {
+            dl = DlState.Failed(if (!resolved || status.values.any { it is MirrorStatus.Checking }) "Проверяю зеркала… попробуйте ещё раз" else "Этого приложения нет на доступных зеркалах")
             return
         }
         job = scope.launch {
             dl = DlState.Downloading(0f)
             try {
-                val f = Installer.download(ctx, pick.second.apkUrl!!, pkg) { dl = DlState.Downloading(it) }
-                // 1) тихая установка через Shizuku / root (без окна подтверждения)
-                if (SilentInstaller.install(ctx, f, engine)) {
-                    installed = Installer.installedVersion(ctx, pkg)
+                val candidates = if (mirror != Mirror.AUTO) {
+                    listOf(pick)
+                } else {
+                    Mirror.values()
+                        .filter { it.kind != Kind.AUTO }
+                        .mapNotNull { m -> (status[m] as? MirrorStatus.Ok)?.takeIf { it.apkUrl != null }?.let { m to it } }
+                        .distinctBy { it.second.apkUrl }
+                        .sortedBy { it.second.ms }
+                }
+                var downloaded: java.io.File? = null
+                var pkg: String? = null
+                var lastError: Exception? = null
+                for ((_, info) in candidates) {
+                    val candidatePkg = info.pkg ?: continue
+                    try {
+                        dl = DlState.Downloading(0f)
+                        downloaded = Installer.download(ctx, info.apkUrl!!, candidatePkg) { dl = DlState.Downloading(it) }
+                        pkg = candidatePkg
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastError = e
+                    }
+                }
+                val apk = downloaded ?: throw (lastError ?: java.io.IOException("Все проверенные зеркала недоступны"))
+                val packageId = pkg ?: throw java.io.IOException("Не удалось определить пакет")
+                if (SilentInstaller.install(ctx, apk, engine)) {
+                    installed = Installer.installedVersion(ctx, packageId)
                     dl = DlState.Idle
                     return@launch
                 }
-                // 2) обычный установщик Android
                 if (!Installer.canInstall(ctx)) {
                     dl = DlState.Idle
                     Installer.openInstallPermission(ctx)
                     return@launch
                 }
                 dl = DlState.Installing
-                Installer.installSession(ctx, f, pkg)
+                Installer.installSession(ctx, apk, packageId)
             } catch (e: CancellationException) {
                 dl = DlState.Idle
                 throw e
             } catch (e: Exception) {
-                dl = DlState.Failed(e.message ?: "Ошибка загрузки")
+                dl = DlState.Failed(e.message ?: "Не удалось скачать APK с доступных зеркал")
             }
         }
     }
