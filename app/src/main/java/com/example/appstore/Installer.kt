@@ -100,27 +100,4 @@ object Installer {
             context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
-
-    fun openGooglePlay(context: Context, pkg: String) {
-        val flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(flags))
-        } catch (e: ActivityNotFoundException) {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(flags)
-            )
-        }
-    }
-
-    fun openGooglePlaySearch(context: Context, name: String) {
-        val q = Uri.encode(name)
-        val flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=$q&c=apps")).addFlags(flags))
-        } catch (e: ActivityNotFoundException) {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=$q&c=apps")).addFlags(flags)
-            )
-        }
-    }
 }

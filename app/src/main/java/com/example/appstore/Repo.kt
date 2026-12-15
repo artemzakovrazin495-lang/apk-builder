@@ -38,6 +38,8 @@ object Repo {
         return if (c.length == 2) c else "us"
     }
 
+    // ───────── Каталог (App Store, публичный iTunes Search API) ─────────
+
     private fun parse(o: JSONObject): StoreApp {
         val desc = o.optString("description")
         return StoreApp(
@@ -64,7 +66,6 @@ object Repo {
 
     private val cache = HashMap<String, List<StoreApp>>()
 
-    /** Поиск в каталоге App Store (публичный iTunes Search API). */
     suspend fun search(term: String, limit: Int = 25): List<StoreApp> {
         val key = "$term|$limit"
         cache[key]?.let { return it }
@@ -78,29 +79,117 @@ object Repo {
         return list
     }
 
+    // ───────── Поиск Android-версии ─────────
+
     private fun norm(s: String) = s.lowercase().substringBefore(":").substringBefore(" - ").trim()
 
-    /** Ищет Android-версию в F-Droid по точному названию. Не нашли — null. */
-    suspend fun resolveAndroidPackage(app: StoreApp): String? = withContext(Dispatchers.IO) {
+    /** F-Droid: точное совпадение названия. */
+    private fun fdroidMatch(n: String): String? {
+        val json = JSONObject(getText("https://search.f-droid.org/api/search_apps?q=" + URLEncoder.encode(n, "UTF-8")))
+        val arr = json.optJSONArray("apps") ?: return null
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (norm(o.optString("name")) == n) {
+                return o.optString("url").trimEnd('/').substringAfterLast('/').ifBlank { null }
+            }
+        }
+        return null
+    }
+
+    /** Версия приложения в F-Droid: (versionCode, versionName). */
+    private fun fdroidVersion(pkg: String): Pair<Long, String?>? {
+        val c = open("https://f-droid.org/api/v1/packages/$pkg")
         try {
-            val n = norm(app.name)
-            val json = JSONObject(getText("https://search.f-droid.org/api/search_apps?q=" + URLEncoder.encode(n, "UTF-8")))
-            val arr = json.optJSONArray("apps") ?: return@withContext null
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                if (norm(o.optString("name")) == n) {
-                    return@withContext o.optString("url").trimEnd('/').substringAfterLast('/').ifBlank { null }
+            if (c.responseCode !in 200..299) return null
+            val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            val vc = o.optLong("suggestedVersionCode", 0)
+            if (vc <= 0) return null
+            var vn: String? = null
+            val arr = o.optJSONArray("packages")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val p = arr.getJSONObject(i)
+                    if (p.optLong("versionCode") == vc) vn = p.optString("versionName")
                 }
             }
-            null
-        } catch (e: Exception) {
-            null
+            return vc to vn
+        } finally {
+            c.disconnect()
         }
     }
 
-    private fun fdroidLike(apiBase: String, repoBase: String, pkg: String): MirrorStatus {
+    /** Aptoide: публичный API магазина. Берём только файлы с рангом TRUSTED и совпадением названия или bundle id. */
+    private fun aptoideMatch(app: StoreApp, n: String): AptoideHit? {
+        val q = URLEncoder.encode(n, "UTF-8").replace("+", "%20")
+        val json = JSONObject(getText("https://ws75.aptoide.com/api/7/apps/search/query=$q/limit=10"))
+        val list = json.optJSONObject("datalist")?.optJSONArray("list") ?: return null
+        var best: AptoideHit? = null
+        for (i in 0 until list.length()) {
+            val o = list.getJSONObject(i)
+            val file = o.optJSONObject("file") ?: continue
+            val rank = file.optJSONObject("malware")?.optString("rank") ?: ""
+            if (!rank.equals("TRUSTED", ignoreCase = true)) continue
+            val pkg = o.optString("package")
+            val url = file.optString("path").replace("http://", "https://")
+            if (pkg.isBlank() || url.isBlank()) continue
+            val sameName = norm(o.optString("name")) == n
+            val sameBundle = pkg.equals(app.bundleId, ignoreCase = true)
+            if (!sameName && !sameBundle) continue
+            val hit = AptoideHit(
+                pkg = pkg,
+                name = o.optString("name"),
+                url = url,
+                versionName = file.optString("vername").ifBlank { null },
+                versionCode = file.optLong("vercode"),
+                size = file.optLong("filesize"),
+            )
+            if (sameBundle) return hit
+            if (best == null) best = hit
+        }
+        return best
+    }
+
+    suspend fun resolve(app: StoreApp): Resolved = withContext(Dispatchers.IO) {
+        val n = norm(app.name)
+        val ap = try { aptoideMatch(app, n) } catch (e: Exception) { null }
+        var fdPkg: String? = try { fdroidMatch(n) } catch (e: Exception) { null }
+        var ver: Pair<Long, String?>? = try { fdPkg?.let { fdroidVersion(it) } } catch (e: Exception) { null }
+        if (ver == null) {
+            // пробуем пакет из Aptoide и bundle id как возможные имена пакета в F-Droid
+            for (cand in listOfNotNull(ap?.pkg, app.bundleId)) {
+                val v = try { fdroidVersion(cand) } catch (e: Exception) { null }
+                if (v != null) {
+                    fdPkg = cand
+                    ver = v
+                    break
+                }
+            }
+        }
+        Resolved(if (ver != null) fdPkg else null, ver, ap)
+    }
+
+    // ───────── Проверка источников: пинг + наличие APK ─────────
+
+    private fun headProbe(url: String, pkg: String, vn: String?, vc: Long): MirrorStatus {
         val t0 = System.nanoTime()
-        val c = open("$apiBase/api/v1/packages/$pkg")
+        val c = open(url, "HEAD")
+        try {
+            val code = c.responseCode
+            val ping = ((System.nanoTime() - t0) / 1_000_000).toInt()
+            return when {
+                code in 200..299 -> MirrorStatus.Ok(ping, url, vn, vc, pkg, c.contentLengthLong.coerceAtLeast(0L))
+                code == 404 -> MirrorStatus.NotListed
+                else -> MirrorStatus.Unavailable
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** IzzyOnDroid: версию берём из его собственного API. */
+    private fun izzyProbe(pkg: String): MirrorStatus {
+        val t0 = System.nanoTime()
+        val c = open("https://apt.izzysoft.de/fdroid/api/v1/packages/$pkg")
         try {
             val code = c.responseCode
             val ping = ((System.nanoTime() - t0) / 1_000_000).toInt()
@@ -116,31 +205,34 @@ object Repo {
                     if (p.optLong("versionCode") == vc) vn = p.optString("versionName")
                 }
             }
-            return if (vc > 0) MirrorStatus.Ok(ping, "$repoBase/${pkg}_$vc.apk", vn, vc) else MirrorStatus.NotListed
+            return if (vc > 0) {
+                MirrorStatus.Ok(ping, "https://apt.izzysoft.de/fdroid/repo/${pkg}_$vc.apk", vn, vc, pkg)
+            } else {
+                MirrorStatus.NotListed
+            }
         } finally {
             c.disconnect()
         }
     }
 
-    suspend fun probe(m: Mirror, app: StoreApp, androidPkg: String?): MirrorStatus = withContext(Dispatchers.IO) {
+    suspend fun probe(m: Mirror, r: Resolved?): MirrorStatus = withContext(Dispatchers.IO) {
         try {
-            when (m) {
-                Mirror.GOOGLE_PLAY -> {
-                    val t0 = System.nanoTime()
-                    val q = URLEncoder.encode(app.name, "UTF-8")
-                    val c = open("https://play.google.com/store/search?q=$q&c=apps", "HEAD")
-                    val code = c.responseCode
-                    c.disconnect()
-                    val ping = ((System.nanoTime() - t0) / 1_000_000).toInt()
-                    if (code in 200..399) MirrorStatus.Ok(ping, null, null, 0) else MirrorStatus.Unavailable
+            when (m.kind) {
+                Kind.AUTO -> MirrorStatus.Unavailable
+                Kind.APTOIDE -> {
+                    val a = r?.aptoide ?: return@withContext MirrorStatus.NotListed
+                    headProbe(a.url, a.pkg, a.versionName, a.versionCode)
                 }
-                Mirror.FDROID ->
-                    if (androidPkg == null) MirrorStatus.NotListed
-                    else fdroidLike("https://f-droid.org", "https://f-droid.org/repo", androidPkg)
-                Mirror.IZZY ->
-                    if (androidPkg == null) MirrorStatus.NotListed
-                    else fdroidLike("https://apt.izzysoft.de/fdroid", "https://apt.izzysoft.de/fdroid/repo", androidPkg)
-                Mirror.AUTO -> MirrorStatus.Unavailable
+                Kind.FDROID -> {
+                    if (m == Mirror.IZZY) {
+                        val pkg = r?.fdroidPkg ?: r?.aptoide?.pkg ?: return@withContext MirrorStatus.NotListed
+                        izzyProbe(pkg)
+                    } else {
+                        val pkg = r?.fdroidPkg ?: return@withContext MirrorStatus.NotListed
+                        val v = r.fdVersion ?: return@withContext MirrorStatus.NotListed
+                        headProbe("${m.base}/repo/${pkg}_${v.first}.apk", pkg, v.second, v.first)
+                    }
+                }
             }
         } catch (e: Exception) {
             MirrorStatus.Unavailable

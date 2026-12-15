@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -374,7 +373,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var androidPkg by remember { mutableStateOf<String?>(null) }
+    var res by remember { mutableStateOf<Resolved?>(null) }
     var resolved by remember { mutableStateOf(false) }
     var mirror by remember { mutableStateOf(Mirror.AUTO) }
     var engine by remember { mutableStateOf(Prefs.engine(ctx)) }
@@ -395,19 +394,18 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     var tError by remember { mutableStateOf<String?>(null) }
     var descExpanded by remember { mutableStateOf(false) }
 
-    fun refreshPings(pkg: String?) {
-        listOf(Mirror.GOOGLE_PLAY, Mirror.FDROID, Mirror.IZZY).forEach { m ->
+    fun refreshPings(r: Resolved?) {
+        Mirror.values().filter { it.kind != Kind.AUTO }.forEach { m ->
             status[m] = MirrorStatus.Checking
-            scope.launch { status[m] = Repo.probe(m, app, pkg) }
+            scope.launch { status[m] = Repo.probe(m, r) }
         }
     }
 
     LaunchedEffect(app.id) {
-        val pkg = Repo.resolveAndroidPackage(app)
-        androidPkg = pkg
+        val r = Repo.resolve(app)
+        res = r
         resolved = true
-        installed = Installer.installedVersion(ctx, pkg ?: app.bundleId)
-        refreshPings(pkg)
+        refreshPings(r)
     }
 
     LaunchedEffect(openMenu) {
@@ -415,32 +413,31 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     }
 
     fun chosen(): Pair<Mirror, MirrorStatus.Ok>? {
-        if (mirror == Mirror.AUTO) {
-            return listOf(Mirror.FDROID, Mirror.IZZY)
-                .mapNotNull { m -> (status[m] as? MirrorStatus.Ok)?.takeIf { it.apkUrl != null }?.let { m to it } }
-                .minByOrNull { it.second.ms }
-        }
-        val ok = status[mirror] as? MirrorStatus.Ok ?: return null
-        return if (ok.apkUrl != null) mirror to ok else null
+        fun ok(m: Mirror): MirrorStatus.Ok? = (status[m] as? MirrorStatus.Ok)?.takeIf { it.apkUrl != null }
+        if (mirror != Mirror.AUTO) return ok(mirror)?.let { mirror to it }
+        // Авто: самый быстрый из F-Droid-зеркал (подписи F-Droid), если нет — Aptoide
+        val fd = Mirror.values().filter { it.kind == Kind.FDROID }
+            .mapNotNull { m -> ok(m)?.let { m to it } }
+            .minByOrNull { it.second.ms }
+        return fd ?: ok(Mirror.APTOIDE)?.let { Mirror.APTOIDE to it }
     }
 
     val pickNow = chosen()
     LaunchedEffect(pickNow?.second?.apkUrl) {
-        size = pickNow?.second?.apkUrl?.let { Repo.apkSize(it) } ?: 0L
+        size = pickNow?.second?.size?.takeIf { it > 0 } ?: pickNow?.second?.apkUrl?.let { Repo.apkSize(it) } ?: 0L
+    }
+    LaunchedEffect(pickNow?.second?.pkg) {
+        installed = Installer.installedVersion(ctx, pickNow?.second?.pkg ?: app.bundleId)
     }
 
     fun install() {
-        if (mirror == Mirror.GOOGLE_PLAY) {
-            Installer.openGooglePlaySearch(ctx, app.name)
-            return
-        }
         val pick = chosen()
-        val pkg = androidPkg
+        val pkg = pick?.second?.pkg
         if (pick == null || pkg == null) {
             if (!resolved || status.values.any { it is MirrorStatus.Checking }) {
                 dl = DlState.Failed("Проверяю зеркала… попробуйте ещё раз")
             } else {
-                Installer.openGooglePlaySearch(ctx, app.name)
+                dl = DlState.Failed("Этого приложения нет на доступных зеркалах")
             }
             return
         }
@@ -475,7 +472,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
         val inst = installed
         val latest = chosen()?.second?.versionCode ?: 0L
         if (inst != null && latest <= inst) {
-            Installer.launch(ctx, androidPkg ?: app.bundleId)
+            Installer.launch(ctx, chosen()?.second?.pkg ?: app.bundleId)
             return
         }
         install()
@@ -501,10 +498,10 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
         if (viewer != null) viewer = null else openMenu = 0
     }
 
-    LaunchedEffect(androidPkg) {
+    LaunchedEffect(Unit) {
         InstallEvents.flow.collect { r ->
-            val pkg = androidPkg
-            if (pkg != null && r.pkg == pkg) {
+            val pkg = chosen()?.second?.pkg ?: app.bundleId
+            if (r.pkg == pkg) {
                 installed = Installer.installedVersion(ctx, pkg)
                 dl = when (r.status) {
                     PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> DlState.Idle
@@ -538,7 +535,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                     1 -> MirrorMenu(
                         Modifier.menuAt(a, 320), mirror, status,
                         onPick = { mirror = it; openMenu = 0 },
-                        onRefresh = { refreshPings(androidPkg) },
+                        onRefresh = { refreshPings(res) },
                     )
                     2 -> LanguageMenu(
                         Modifier.menuAt(a, 300), lang, favs,
@@ -598,7 +595,6 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                             val latest = pickNow?.second?.versionCode ?: 0L
                             val inst = installed
                             val label = when {
-                                mirror == Mirror.GOOGLE_PLAY -> "В PLAY"
                                 inst != null && latest > inst -> "ОБНОВИТЬ"
                                 inst != null -> "ОТКРЫТЬ"
                                 else -> "ЗАГРУЗИТЬ"
@@ -626,8 +622,6 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                     val p = it.positionInRoot()
                     anchors[1] = IntOffset(p.x.roundToInt(), (p.y + it.size.height).roundToInt())
                 }) { Chip("Зеркало: ${mirror.title}", Icons.Filled.ExpandMore) { openMenu = 1 } }
-                Spacer(Modifier.width(8.dp))
-                Chip("Google Play", Icons.Filled.NorthEast) { Installer.openGooglePlaySearch(ctx, app.name) }
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.onGloballyPositioned {
@@ -736,7 +730,7 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
             Text("Разработчик", color = C.Gray, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
             Text(
-                "Android-пакет: " + (androidPkg ?: if (resolved) "не найден в F-Droid" else "ищу…"),
+                "Android-пакет: " + (res?.fdroidPkg ?: res?.aptoide?.pkg ?: if (resolved) "не найден" else "ищу…"),
                 fontSize = 12.sp, color = C.Gray,
             )
             Spacer(Modifier.height(24.dp))
@@ -749,24 +743,26 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
 @Composable
 fun MirrorMenu(modifier: Modifier, selected: Mirror, status: Map<Mirror, MirrorStatus>, onPick: (Mirror) -> Unit, onRefresh: () -> Unit) {
     val shape = RoundedCornerShape(26.dp)
-    Column(modifier.width(320.dp).glass(shape).padding(10.dp)) {
+    Column(modifier.width(320.dp).heightIn(max = 460.dp).glass(shape).padding(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Зеркало загрузки", fontSize = 13.sp, color = C.Gray, modifier = Modifier.weight(1f))
             Icon(Icons.Filled.Refresh, "Обновить", Modifier.size(20.dp).clickable(onClick = onRefresh), tint = C.Gray)
         }
-        Mirror.values().forEach { m ->
-            val sel = m == selected
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
-                    .clickable { onPick(m) }.padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(m.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (m != Mirror.AUTO) PingBadge(status[m])
-                if (sel) {
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(Mirror.values().toList(), key = { it.name }) { m ->
+                val sel = m == selected
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
+                        .clickable { onPick(m) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(m.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (m.kind != Kind.AUTO) PingBadge(status[m])
+                    if (sel) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = C.Blue)
+                    }
                 }
             }
         }

@@ -60,6 +60,27 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import coil.compose.AsyncImage
 
 object C {
@@ -111,7 +132,7 @@ fun BackdropBox(
 
 /** «Жидкое стекло»: размытый фон + лёгкая подсветка + светлая кромка. Вне BackdropBox — обычная тёмная заливка. */
 @Composable
-fun Modifier.glass(shape: Shape): Modifier {
+fun Modifier.glass(shape: Shape, tint: Color = Color(0x59101012)): Modifier {
     val source = LocalBackdrop.current
     val blurLayer = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -122,7 +143,7 @@ fun Modifier.glass(shape: Shape): Modifier {
     if (source == null) {
         return this.clip(shape).background(C.Card).border(1.dp, rim, shape)
     }
-    val fill = if (Build.VERSION.SDK_INT >= 31) Color(0x59101012) else Color(0xE61C1C1E)
+    val fill = if (Build.VERSION.SDK_INT >= 31) tint else Color(0xE61C1C1E)
     val shine = Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x08FFFFFF)))
     return this
         .onGloballyPositioned { origin = it.positionInRoot() }
@@ -146,38 +167,102 @@ fun CircleButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
     }
 }
 
-/** Плавающая стеклянная панель вкладок. */
+/**
+ * Плавающая стеклянная панель. Пузырь выбора едет за пальцем (можно вести по панели),
+ * при касании панель «вспухает», цвета иконок плавно перетекают, на границах вкладок — вибро-отклик.
+ */
 @Composable
 fun FloatingBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    val tabs = Tab.values()
+    val n = tabs.size
     val shape = RoundedCornerShape(34.dp)
-    Row(
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val onTabNow by rememberUpdatedState(onTab)
+
+    var pressed by remember { mutableStateOf(false) }
+    var target by remember { mutableFloatStateOf(tab.ordinal.toFloat()) }
+    var barW by remember { mutableIntStateOf(0) }
+
+    val pos by animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (pressed) snap<Float>() else spring(dampingRatio = 0.72f, stiffness = 380f),
+        label = "bubble",
+    )
+    val barScale by animateFloatAsState(
+        targetValue = if (pressed) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "barScale",
+    )
+    val bubbleScale by animateFloatAsState(
+        targetValue = if (pressed) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        label = "bubbleScale",
+    )
+    LaunchedEffect(tab) { if (!pressed) target = tab.ordinal.toFloat() }
+
+    val padPx = with(density) { 4.dp.toPx() }
+    val itemW = if (barW > 0) (barW - 2 * padPx) / n else 0f
+
+    Box(
         modifier
             .padding(horizontal = 14.dp)
             .navigationBarsPadding()
             .padding(bottom = 8.dp)
             .fillMaxWidth()
             .height(68.dp)
-            .glass(shape)
+            .graphicsLayer { scaleX = barScale; scaleY = barScale }
+            .glass(shape, tint = Color(0x66221E2B))
+            .onSizeChanged { barW = it.width }
+            .pointerInput(n) {
+                awaitEachGesture {
+                    val pad = 4.dp.toPx()
+                    val w = (size.width - 2 * pad) / n
+                    fun idx(x: Float) = ((x - pad) / w - 0.5f).coerceIn(0f, (n - 1).toFloat())
+                    val down = awaitFirstDown()
+                    pressed = true
+                    target = idx(down.position.x)
+                    var last = target.roundToInt()
+                    drag(down.id) { change ->
+                        target = idx(change.position.x)
+                        val r = target.roundToInt()
+                        if (r != last) {
+                            last = r
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        change.consume()
+                    }
+                    pressed = false
+                    val t = target.roundToInt().coerceIn(0, n - 1)
+                    target = t.toFloat()
+                    onTabNow(tabs[t])
+                }
+            }
             .padding(4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Tab.values().forEach { t ->
-            val sel = t == tab
-            val tint = if (sel) C.Blue else Color.White
-            val bubble = RoundedCornerShape(30.dp)
-            Column(
+        if (itemW > 0f) {
+            Box(
                 Modifier
-                    .weight(1f)
+                    .offset { IntOffset((pos * itemW).roundToInt(), 0) }
+                    .width(with(density) { itemW.toDp() })
                     .fillMaxHeight()
-                    .clip(bubble)
-                    .background(if (sel) Color(0x33FFFFFF) else Color.Transparent)
-                    .clickable { onTab(t) },
-                Arrangement.Center,
-                Alignment.CenterHorizontally,
-            ) {
-                Icon(t.icon, t.title, tint = tint, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.height(2.dp))
-                Text(t.title, fontSize = 10.sp, color = tint, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                    .graphicsLayer { scaleX = bubbleScale; scaleY = bubbleScale }
+                    .background(Color(0x59347BD6), RoundedCornerShape(30.dp))
+            )
+        }
+        Row(Modifier.fillMaxSize()) {
+            tabs.forEachIndexed { i, t ->
+                val prox = (1f - abs(pos - i)).coerceIn(0f, 1f)
+                val tint = lerp(Color.White, C.Blue, prox)
+                Column(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    Arrangement.Center,
+                    Alignment.CenterHorizontally,
+                ) {
+                    Icon(t.icon, t.title, tint = tint, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(t.title, fontSize = 10.sp, color = tint, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
