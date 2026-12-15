@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,19 +47,16 @@ fun StoreRoot(vm: StoreViewModel = viewModel()) {
     var tab by remember { mutableStateOf(Tab.TODAY) }
     var selected by remember { mutableStateOf<StoreApp?>(null) }
 
+    LaunchedEffect(tab) { vm.loadFeed(tab) }
     BackHandler(enabled = selected != null) { selected = null }
 
     Box(Modifier.fillMaxSize().background(C.Bg)) {
-        BackdropBox(
-            Modifier.fillMaxSize(),
-            overlay = { FloatingBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter)) },
-        ) {
-            if (tab == Tab.SEARCH) {
-                SearchScreen(vm) { selected = it }
-            } else {
-                FeedScreen(tab, vm) { selected = it }
-            }
+        if (tab == Tab.SEARCH) {
+            SearchScreen(vm) { selected = it }
+        } else {
+            FeedScreen(tab, vm) { selected = it }
         }
+        FloatingBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
         selected?.let { app -> DetailScreen(app, onBack = { selected = null }) }
     }
 }
