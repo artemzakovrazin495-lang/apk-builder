@@ -19,7 +19,10 @@ class Game implements GLSurfaceView.Renderer {
   private volatile int mission, kills;
   private volatile float raceTime;
 
-  private static class Car { float x, z, a, speed, max; float[] color; }
+  private static class Car { float x, z, a, speed, max, steer, spin; float[] color; }
+  private final Car[] traffic = new Car[6];
+  private float eyeX, eyeZ = -18;
+  private int uFog;
   private static class Npc { float x, z, a, hp, turn; int type; boolean alive; }
   private static class Bullet { float x, z, dx, dz, life; }
 
@@ -47,6 +50,12 @@ class Game implements GLSurfaceView.Renderer {
     for (int i = 0; i < 5; i++) {
       Car c = cars[i] = new Car();
       c.x = -12 + i * 6; c.z = 8; c.color = colors[i]; c.max = max[i];
+    }
+    for (int i = 0; i < traffic.length; i++) { // трафик по правой полосе
+      Car c = traffic[i] = new Car();
+      boolean north = i % 2 == 0;
+      c.x = -60 + (i / 2) * 48 + (north ? -2 : 2); c.z = i * 37 - 100;
+      c.a = north ? 0 : 3.14159f; c.color = colors[(i + 2) % 5];
     }
     for (int i = 0; i < npcs.length; i++) npcs[i] = new Npc();
     for (int i = 0; i < bullets.length; i++) bullets[i] = new Bullet();
@@ -102,6 +111,8 @@ class Game implements GLSurfaceView.Renderer {
       float target = gas ? car.max : fire ? -8 : 0;
       float step = (fire ? 35 : 14) * dt;
       car.speed += Math.max(-step, Math.min(step, target - car.speed));
+      car.steer = -jx * .5f;
+      car.spin += car.speed * dt * 2;
       car.a -= jx * 2 * dt * Math.max(-1, Math.min(1, car.speed / 8));
       float x = car.x + (float) Math.sin(car.a) * car.speed * dt;
       float z = car.z + (float) Math.cos(car.a) * car.speed * dt;
@@ -122,6 +133,13 @@ class Game implements GLSurfaceView.Renderer {
           break;
         }
       }
+    }
+
+    for (Car t : traffic) {
+      float fz = (float) Math.cos(t.a), ahead = (pz - t.z) * fz;
+      t.speed = Math.abs(px - t.x) < 3 && ahead > 0 && ahead < 8 ? 0 : 9; // тормозит перед игроком
+      t.z += fz * t.speed * dt; t.spin += t.speed * dt * 2;
+      if (Math.abs(t.z) > 130) t.z = -Math.signum(t.z) * 130;
     }
 
     for (Bullet b : bullets) {
@@ -180,14 +198,72 @@ class Game implements GLSurfaceView.Renderer {
   }
 
   private void box(float x, float y, float z, float a, float w, float h, float d, float r, float g, float b) {
+    draw(x, y, z, a, 0, w, h, d, r * light, g * light, b * light);
+  }
+  private boolean far(float x, float z) { return Math.abs(x - px) > 110 || Math.abs(z - pz) > 110; }
+
+  private void drawCar(Car k) {
+    if (far(k.x, k.z)) return;
+    float s = (float) Math.sin(k.a), c = (float) Math.cos(k.a);
+    box(k.x, .04f, k.z, k.a, 2.6f, .04f, 4.6f, .08f, .08f, .1f);               // тень
+    box(k.x, .85f, k.z, k.a, 2.2f, .7f, 4.2f, k.color[0], k.color[1], k.color[2]);
+    box(k.x - s * .3f, 1.5f, k.z - c * .3f, k.a, 1.9f, .65f, 2.1f, .55f, .75f, .9f); // стёкла
+    box(k.x - s * .3f, 1.9f, k.z - c * .3f, k.a, 2, .18f, 1.9f, k.color[0], k.color[1], k.color[2]);
+    for (int f = -1; f <= 1; f += 2)
+      for (int side = -1; side <= 1; side += 2) {
+        float wx = k.x + s * f * 1.35f - c * side * 1.1f, wz = k.z + c * f * 1.35f + s * side * 1.1f;
+        draw(wx, .45f, wz, k.a + (f > 0 ? k.steer : 0), k.spin, .4f, .8f, .8f, .06f, .06f, .07f);
+        draw(k.x + s * f * 2.12f - c * side * .7f, .9f, k.z + c * f * 2.12f + s * side * .7f, k.a, 0,
+            .4f, .25f, .1f, 1, f > 0 ? .95f : .1f, f > 0 ? .7f : .1f);         // фары
+      }
+  }
+
+  private void scenery(boolean night) {
+    for (int r = -108; r <= 108; r += 24) {
+      box(r, .005f, 0, 0, 8, .01f, 240, .16f, .16f, .19f);
+      box(0, .01f, r, 0, 240, .01f, 8, .16f, .16f, .19f);
+      for (int t = -117; t <= 117; t += 6) {
+        if (Math.floorMod(t - 12, 24) < 6 || Math.floorMod(t - 12, 24) > 18) continue;
+        if (!far(r, t)) box(r, .02f, t, 0, .25f, .01f, 2.5f, .9f, .9f, .9f);
+        if (!far(t, r)) box(t, .025f, r, 0, 2.5f, .01f, .25f, .9f, .9f, .9f);
+      }
+      for (int q = -108; q <= 108; q += 24) // переходы
+        if (!far(r, q)) for (int i = -3; i <= 3; i += 2)
+          box(r + i, .03f, q + 6, 0, 1, .01f, 2.4f, .95f, .95f, .95f);
+    }
+    for (int x = -120; x <= 120; x += 24)
+      for (int z = -120; z <= 120; z += 24) {
+        if (far(x, z)) continue;
+        if (building(x, z)) box(x, .06f, z, 0, 15.5f, .12f, 15.5f, .62f, .62f, .65f); // тротуар
+        float tx = x + 7, tz = z + 7; // дерево
+        box(tx, 1, tz, 0, .5f, 2, .5f, .45f, .28f, .15f);
+        box(tx, 2.8f, tz, .6f, 2.4f, 2, 2.4f, .2f, .65f, .3f);
+        box(tx, 4.1f, tz, 0, 1.4f, 1, 1.4f, .3f, .75f, .35f);
+        float lx = x - 7.3f, lz = z - 7.3f; // фонарь
+        box(lx, 2.2f, lz, 0, .2f, 4.4f, .2f, .2f, .2f, .25f);
+        if (night) draw(lx, 4.5f, lz, 0, 0, .8f, .4f, .8f, 1, .9f, .5f);
+        else box(lx, 4.5f, lz, 0, .8f, .4f, .8f, .8f, .8f, .75f);
+      }
+  }
+
+  private void windows(int x, int z, float height, boolean night) {
+    for (float y = 2.5f; y < height - 1; y += 3.5f) {
+      if (night) draw(x, y, z, 0, 0, 12.1f, 1.2f, 12.1f, 1, .82f, .4f);
+      else box(x, y, z, 0, 12.1f, 1.2f, 12.1f, .55f, .8f, 1);
+    }
+    box(x, height + .2f, z, 0, 12.6f, .4f, 12.6f, .25f, .22f, .28f); // крыша
+  }
+
+  private void draw(float x, float y, float z, float a, float pitch, float w, float h, float d, float r, float g, float b) {
     Matrix.setIdentityM(model, 0);
     Matrix.translateM(model, 0, x, y, z);
     Matrix.rotateM(model, 0, (float) Math.toDegrees(a), 0, 1, 0);
+    Matrix.rotateM(model, 0, (float) Math.toDegrees(pitch), 1, 0, 0);
     Matrix.scaleM(model, 0, w, h, d);
     Matrix.multiplyMM(mvp, 0, vp, 0, model, 0);
     GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
     GLES20.glUniform1f(uAngle, a);
-    GLES20.glUniform3f(uColor, r * light, g * light, b * light);
+    GLES20.glUniform3f(uColor, r, g, b);
     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36);
   }
 
@@ -198,17 +274,24 @@ class Game implements GLSurfaceView.Renderer {
     update(dt);
 
     light = .7f + .3f * (float) Math.sin(time * .03f + 1); // день и ночь
-    GLES20.glClearColor(.45f * light * light, .7f * light * light, light * light, 1);
+    boolean night = light < .58f;
+    float l2 = light * light, fr = .55f * l2, fg = .75f * l2, fb = .95f * light;
+    GLES20.glUniform3f(uFog, fr, fg, fb);
+    GLES20.glClearColor(fr, fg, fb, 1);
     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
     float s = (float) Math.sin(camYaw), c = (float) Math.cos(camYaw);
-    Matrix.setLookAtM(view, 0, px - s * 13, 9, pz - c * 13, px, 1.5f, pz, 0, 1, 0);
+    float k1 = Math.min(1, dt * 8), back = car != null ? 15 : 12; // плавная камера
+    eyeX += (px - s * back - eyeX) * k1; eyeZ += (pz - c * back - eyeZ) * k1;
+    Matrix.setLookAtM(view, 0, eyeX, car != null ? 8 : 9, eyeZ, px, 1.5f, pz, 0, 1, 0);
     Matrix.multiplyMM(vp, 0, proj, 0, view, 0);
 
-    box(0, -.5f, 0, 0, 290, 1, 290, .3f, .3f, .33f);
+    box(0, -.5f, 0, 0, 290, 1, 290, .42f, .52f, .34f);
+    scenery(night);
     for (int x = -120; x <= 120; x += 24)
       for (int z = -120; z <= 120; z += 24) {
-        if (!building(x, z)) continue;
+        if (!building(x, z) || far(x, z)) continue;
         int v = Math.abs(x * 7 + z * 13) % 11;
+        windows(x, z, x < -40 ? 16 + v * 2 : x > 40 ? 5 : 8, night);
         if (x < -40) box(x, 8 + v, z, 0, 12, 16 + v * 2, 12, .3f, .4f, .75f);      // центр
         else if (x > 40) box(x, 2.5f, z, 0, 12, 5, 12, .95f, .8f, .5f);             // пляж
         else box(x, 4, z, 0, 12, 8, 12, .55f, .36f, .3f);                           // промзона
@@ -219,10 +302,8 @@ class Game implements GLSurfaceView.Renderer {
       float[] t = TARGETS[mission % 3];
       box(t[0], 10, t[1], time, 2, 20, 2, 1, .9f, 0);
     }
-    for (Car k : cars) {
-      box(k.x, .8f, k.z, k.a, 2.2f, .9f, 4.2f, k.color[0], k.color[1], k.color[2]);
-      box(k.x, 1.6f, k.z, k.a, 1.8f, .8f, 2, .7f, .85f, .95f);
-    }
+    for (Car k : cars) drawCar(k);
+    for (Car k : traffic) drawCar(k);
     for (Npc n : npcs) if (n.alive) {
       float r = n.type == 2 ? 1 : .2f, g = n.type == 0 ? .8f : .2f, b = n.type == 1 ? 1 : .2f;
       box(n.x, .9f, n.z, n.a, .9f, 1.6f, .6f, r, g, b);
@@ -236,10 +317,10 @@ class Game implements GLSurfaceView.Renderer {
   }
 
   @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
-    String vs = "uniform mat4 m; uniform float a; attribute vec3 p; attribute vec3 n; varying float l;"
+    String vs = "uniform mat4 m; uniform float a; attribute vec3 p; attribute vec3 n; varying float l; varying float d;"
         + "void main(){ vec3 w = vec3(n.x*cos(a)+n.z*sin(a), n.y, n.z*cos(a)-n.x*sin(a));"
-        + "l = 0.45 + 0.55*max(dot(w, normalize(vec3(0.4,0.8,0.3))), 0.0); gl_Position = m*vec4(p,1.0); }";
-    String fs = "precision mediump float; uniform vec3 c; varying float l; void main(){ gl_FragColor = vec4(c*l,1.0); }";
+        + "l = 0.45 + 0.55*max(dot(w, normalize(vec3(0.4,0.8,0.3))), 0.0); gl_Position = m*vec4(p,1.0); d = gl_Position.w; }";
+    String fs = "precision mediump float; uniform vec3 c; uniform vec3 f; varying float l; varying float d; void main(){ gl_FragColor = vec4(mix(c*l, f, clamp((d-55.0)/60.0, 0.0, 1.0)),1.0); }";
     prog = GLES20.glCreateProgram();
     GLES20.glAttachShader(prog, shader(GLES20.GL_VERTEX_SHADER, vs));
     GLES20.glAttachShader(prog, shader(GLES20.GL_FRAGMENT_SHADER, fs));
@@ -248,6 +329,7 @@ class Game implements GLSurfaceView.Renderer {
     uMvp = GLES20.glGetUniformLocation(prog, "m");
     uAngle = GLES20.glGetUniformLocation(prog, "a");
     uColor = GLES20.glGetUniformLocation(prog, "c");
+    uFog = GLES20.glGetUniformLocation(prog, "f");
     aPos = GLES20.glGetAttribLocation(prog, "p");
     aNormal = GLES20.glGetAttribLocation(prog, "n");
 
