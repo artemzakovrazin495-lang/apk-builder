@@ -22,13 +22,14 @@ label{display:flex;justify-content:space-between;align-items:center;gap:10px;mar
 <button id="go">Сгенерировать видео</button><p id="msg"></p>
 <script>
 const $=i=>document.getElementById(i),x=$('c').getContext('2d'),C=360,TAU=Math.PI*2;
-const MODES=['Разбивалка','Лазерная битва','Побег из колец','Множители'];
-let mode=0,balls,cells,rings,ac,dest,last=0,busy=false;
+const MODES=['Разбивалка','Лазерная битва','Побег из колец','Множители','Комета в кольцах','Растущий шар','Размножение','Шахта с шипами','Доска Гальтона','Гипноспираль'];
+let T=0,pile=0,mode=0,balls,cells,rings,ac,dest,last=0,busy=false;
 const col=h=>`hsl(${h} 90% 60%)`,rand=(a,b)=>a+Math.random()*(b-a);
 function ball(i){const a=rand(0,TAU),v=+$('sp').value;return{x:C+rand(-40,40),y:C-60,vx:Math.cos(a)*v,vy:Math.sin(a)*v,h:i*67%360,r:13,hits:[]}}
-function reset(){const R=+$('R').value;balls=Array.from({length:+$('n').value},(_,i)=>ball(i));cells=[];rings=[];
+function reset(){const R=+$('R').value;balls=Array.from({length:+$('n').value},(_,i)=>ball(i));cells=[];rings=[];T=0;pile=0;
+ if(mode==7)balls.forEach(b=>b.y=80);if(mode==8)balls=[];
  if(mode==0)for(let r=20;r<R-60;r+=18)for(let a=0;a<TAU-.01;a+=18/r)cells.push({x:C+Math.cos(a)*r,y:C+Math.sin(a)*r,h:r*1.6});
- if(mode>1)for(let i=0;i<(mode==2?14:5);i++)rings.push({r:70+i*(R-70)/(mode==2?14:5),a:i*.5,h:i*(mode==2?9:40)+130,m:2+i%3})}
+ if(mode==2||mode==3)for(let i=0;i<(mode==2?14:5);i++)rings.push({r:70+i*(R-70)/(mode==2?14:5),a:i*.5,h:i*(mode==2?9:40)+130,m:2+i%3})}
 function beep(){if(!$('snd').checked||!ac||ac.currentTime-last<.05)return;last=ac.currentTime;
  const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=[262,330,392,523,659][Math.random()*5|0];
  g.gain.setValueAtTime(.2,last);g.gain.exponentialRampToValueAtTime(.001,last+.15);o.connect(g);g.connect(ac.destination);g.connect(dest);o.start();o.stop(last+.16)}
@@ -38,7 +39,25 @@ function bounce(b,R){const dx=b.x-C,dy=b.y-C,d=Math.hypot(dx,dy)||1,nx=dx/d,ny=d
 function line(a,b,c,d,col_,w){x.strokeStyle=col_;x.lineWidth=w;x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke()}
 function dot(px,py,r,c){x.fillStyle=c;x.beginPath();x.arc(px,py,r,0,TAU);x.fill()}
 function arc(r,a,b,c){x.strokeStyle=c;x.lineWidth=5;x.beginPath();x.arc(C,C,r,a,b);x.stroke()}
+function extra(R,bg){T++;
+ if(mode==9){for(let i=0;i<260;i++){const r=i*R/260,a=i*.25+T*(.01+i*.00012);dot(C+Math.cos(a)*r,C+Math.sin(a)*r,3+i/45,col(i*2+T))}return}
+ if(mode==8){if(T%8==0&&balls.length<220){const b=ball(T/8);b.x=C+rand(-3,3);b.y=30;b.vx=0;b.vy=0;b.r=7;balls.push(b)}
+  for(let j=0;j<9;j++)for(let i=0;i<=j+1;i++){const px=C+(i-(j+1)/2)*52,py=110+j*44;dot(px,py,5,'#888');
+   for(const b of balls){const dx=b.x-px,dy=b.y-py,d=Math.hypot(dx,dy);if(d<12&&d>0&&!b.done){b.vx=dx/d*2+rand(-.3,.3);b.vy=dy/d*2;b.x=px+dx/d*12;b.y=py+dy/d*12;beep()}}}
+  for(const b of balls){if(!b.done){b.vy+=.2;b.x+=b.vx;b.y+=b.vy;if(b.y>700-(b.n||(b.n=0))){const k=Math.round(b.x/26);b.x=k*26;const h=balls.filter(o=>o.done&&o.x==b.x).length;b.y=710-h*13;b.done=true}}dot(b.x,b.y,b.r,col(b.h))}
+  if(balls.length>=220&&balls.every(b=>b.done))reset();return}
+ if(mode==7){for(let y=0;y<720;y+=60){const o=(y+720-T*3%720)%720;x.fillStyle='#ccc';for(const [e,d] of [[0,1],[720,-1]]){x.beginPath();x.moveTo(e,o);x.lineTo(e+d*45,o+30);x.lineTo(e,o+60);x.fill()}}
+  for(const b of balls){b.vy=Math.min(b.vy+.15,6);b.x+=b.vx;b.y+=b.vy;if(b.x<58||b.x>662){b.vx*=-1;b.x=Math.max(58,Math.min(662,b.x));b.h+=40;beep()}
+   if(b.y>700){b.vy=-rand(9,13);b.y=700;beep()}if(b.y<13)b.vy=Math.abs(b.vy);dot(b.x,b.y,b.r,col(b.h))}return}
+ arc(R,0,TAU,'#fff');
+ for(const b of [...balls]){b.vy+=.18;const v=Math.hypot(b.vx,b.vy),max=+$('sp').value*1.7;if(v>max){b.vx*=max/v;b.vy*=max/v}b.x+=b.vx;b.y+=b.vy;
+  if(Math.hypot(b.x-C,b.y-C)+b.r>=R&&bounce(b,R)){b.h+=23;if(mode==5){b.r+=4;if(b.r>R*.9)return reset()}
+   if(mode==6){if(balls.length<150){const n=ball(balls.length);n.r=b.r=Math.max(5,b.r*.97);balls.push(n)}else return reset()}}
+  if(mode==4){(b.t=b.t||[]).push([b.x,b.y]);if(b.t.length>30)b.t.shift();b.t.forEach((q,i)=>dot(q[0],q[1],b.r*i/30,col(b.h+i*3)))}
+  dot(b.x,b.y,b.r,col(b.h))}
+ if(mode==4)for(let i=1;i<6;i++)arc(R*i/6,T*.01*i,T*.01*i+2,col(i*55+T))}
 function frame(){const R=+$('R').value,sp=+$('sp').value;x.fillStyle=$('bg').value;x.fillRect(0,0,720,720);
+ if(mode>3){extra(R);title();return}
  if(mode<2)arc(R,0,TAU,'#fff');
  rings.forEach((g,i)=>{g.a+=(i%2?-1:1)*.012;mode==2?arc(g.r,g.a+.7,g.a+TAU,col(g.h)):arc(g.r,g.a+.9,g.a+TAU,col(g.h))});
  cells.forEach(c=>dot(c.x,c.y,8,col(c.h)));
@@ -54,12 +73,13 @@ function frame(){const R=+$('R').value,sp=+$('sp').value;x.fillStyle=$('bg').val
   dot(b.x,b.y,b.r,col(b.h))}
  if(mode>1&&!rings.length&&balls.every(b=>Math.hypot(b.x-C,b.y-C)>R+200))reset();
  if(mode==0&&!cells.length||mode==1&&balls.length>1&&balls.some(b=>b.y>9999))reset();
- x.fillStyle='#fff';x.font='bold 36px system-ui';x.textAlign='center';x.fillText($('name').value,C,44)}
+ title()}
+function title(){x.fillStyle='#fff';x.font='bold 36px system-ui';x.textAlign='center';x.fillText($('name').value,C,44)}
 let prev=0,acc=0;(function loop(t=0){acc+=Math.min(t-prev,100);prev=t;while(acc>=16.6){frame();acc-=16.6}requestAnimationFrame(loop)})();
 function pick(i){mode=i;[...$('modes').children].forEach((b,j)=>b.className=i==j?'on':'');reset()}
 MODES.forEach((m,i)=>{const b=document.createElement('button');b.textContent=m;b.onclick=()=>busy||pick(i);$('modes').append(b)});
 ['n','sp','R'].forEach(i=>$(i).oninput=reset);
-$('rnd').onclick=()=>{for(const i of ['n','sp','R']){const e=$(i);e.value=Math.round(rand(+e.min,+e.max))}pick(Math.random()*4|0)};
+$('rnd').onclick=()=>{for(const i of ['n','sp','R']){const e=$(i);e.value=Math.round(rand(+e.min,+e.max))}pick(Math.random()*MODES.length|0)};
 $('def').onclick=()=>{$('n').value=3;$('sp').value=7;$('R').value=320;$('bg').value='#000000';reset()};
 const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
 async function save(blob,type){const ext=type.includes('mp4')?'mp4':'webm',name='zalip_'+Date.now()+'.'+ext;
