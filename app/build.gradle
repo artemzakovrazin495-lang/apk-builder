@@ -1,6 +1,0 @@
-plugins { id 'com.android.application' }
-android {
-  namespace 'app.zalip'
-  compileSdk 34
-  defaultConfig { applicationId 'app.zalip'; minSdk 29; targetSdk 34; versionCode 1; versionName '1.0' }
-}
