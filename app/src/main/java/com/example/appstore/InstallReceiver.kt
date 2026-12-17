@@ -7,7 +7,7 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import kotlinx.coroutines.flow.MutableSharedFlow
 
-data class InstallResult(val pkg: String?, val status: Int, val message: String?)
+data class InstallResult(val pkg: String?, val status: Int, val message: String?, val confirm: Intent? = null)
 
 object InstallEvents {
     val flow = MutableSharedFlow<InstallResult>(extraBufferCapacity = 8)
@@ -26,9 +26,14 @@ class InstallReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION")
                 intent.getParcelableExtra(Intent.EXTRA_INTENT)
             }
-            confirm?.let {
-                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(it)
+            if (InstallEvents.flow.subscriptionCount.value > 0) {
+                // экран открыт — окно подтверждения запустит он (из видимой Activity это всегда разрешено)
+                InstallEvents.flow.tryEmit(InstallResult(pkg, status, null, confirm))
+            } else {
+                confirm?.let {
+                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(it)
+                }
             }
         } else {
             InstallEvents.flow.tryEmit(InstallResult(pkg, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))

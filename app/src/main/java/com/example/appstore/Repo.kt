@@ -19,6 +19,9 @@ private fun JSONArray?.strings(): List<String> =
 
 object Repo {
 
+    /** Последние причины сбоев по источникам — показываются в «Подробностях установки». */
+    val diag = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private fun open(url: String, method: String = "GET"): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
@@ -183,11 +186,15 @@ object Repo {
         val devToken = app.developer.lowercase().split(Regex("[^a-z0-9]+")).firstOrNull { it.length >= 3 } ?: ""
         var best: AptoideHit? = null
         var bestScore = 0
+        var skipped = 0
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
             val file = o.optJSONObject("file") ?: continue
             val rank = file.optJSONObject("malware")?.optString("rank") ?: ""
-            if (!rank.equals("TRUSTED", ignoreCase = true)) continue
+            if (!rank.equals("TRUSTED", ignoreCase = true)) {
+                skipped++
+                continue
+            }
             val pkg = o.optString("package")
             val url = file.optString("path").replace("http://", "https://")
             if (pkg.isBlank() || url.isBlank()) continue
@@ -208,6 +215,7 @@ object Repo {
                 )
             }
         }
+        diag["APTOIDE_INFO"] = "результатов ${list.length()}, пропущено по рангу $skipped, подходящее: ${if (best != null) "найдено" else "нет"}"
         return best
     }
 
@@ -228,7 +236,13 @@ object Repo {
         val r = withContext(Dispatchers.IO) {
             val n = norm(app.name)
             var errors = 0
-            val ap = try { aptoideMatch(app, n) } catch (e: Exception) { errors++; null }
+            val ap = try {
+                aptoideMatch(app, n)
+            } catch (e: Exception) {
+                errors++
+                diag["APTOIDE_INFO"] = "ошибка запроса: " + e.javaClass.simpleName + " " + (e.message ?: "")
+                null
+            }
             var fdPkg: String? = try { fdroidMatch(n) } catch (e: Exception) { errors++; null }
             var ver: Pair<Long, String?>? = try { fdPkg?.let { fdroidVersion(it) } } catch (e: Exception) { null }
             if (ver == null) {
@@ -250,7 +264,7 @@ object Repo {
 
     // ───────── Проверка источников: пинг + наличие APK ─────────
 
-    private fun headProbe(url: String, pkg: String, vn: String?, vc: Long): MirrorStatus {
+    private fun headProbe(url: String, pkg: String, vn: String?, vc: Long, tag: String): MirrorStatus {
         val t0 = System.nanoTime()
         val c = open(url, "HEAD")
         try {
@@ -259,7 +273,10 @@ object Repo {
             return when {
                 code in 200..299 -> MirrorStatus.Ok(ping, url, vn, vc, pkg, c.contentLengthLong.coerceAtLeast(0L))
                 code == 404 -> MirrorStatus.NotListed
-                else -> MirrorStatus.Unavailable
+                else -> {
+                    diag[tag] = "HTTP $code"
+                    MirrorStatus.Unavailable
+                }
             }
         } finally {
             c.disconnect()
@@ -274,7 +291,10 @@ object Repo {
             val code = c.responseCode
             val ping = ((System.nanoTime() - t0) / 1_000_000).toInt()
             if (code == 404) return MirrorStatus.NotListed
-            if (code !in 200..299) return MirrorStatus.Unavailable
+            if (code !in 200..299) {
+                diag["IZZY"] = "HTTP $code"
+                return MirrorStatus.Unavailable
+            }
             val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val vc = o.optLong("suggestedVersionCode", 0)
             var vn: String? = null
@@ -301,7 +321,7 @@ object Repo {
                 Kind.AUTO, Kind.LOCAL -> MirrorStatus.Unavailable
                 Kind.APTOIDE -> {
                     val a = r?.aptoide ?: return@withContext MirrorStatus.NotListed
-                    headProbe(a.url, a.pkg, a.versionName, a.versionCode)
+                    headProbe(a.url, a.pkg, a.versionName, a.versionCode, m.name)
                 }
                 Kind.FDROID -> {
                     if (m == Mirror.IZZY) {
@@ -310,11 +330,12 @@ object Repo {
                     } else {
                         val pkg = r?.fdroidPkg ?: return@withContext MirrorStatus.NotListed
                         val v = r?.fdVersion ?: return@withContext MirrorStatus.NotListed
-                        headProbe("${m.base}/repo/${pkg}_${v.first}.apk", pkg, v.second, v.first)
+                        headProbe("${m.base}/repo/${pkg}_${v.first}.apk", pkg, v.second, v.first, m.name)
                     }
                 }
             }
         } catch (e: Exception) {
+            diag[m.name] = e.javaClass.simpleName + ": " + (e.message ?: "")
             MirrorStatus.Unavailable
         }
     }

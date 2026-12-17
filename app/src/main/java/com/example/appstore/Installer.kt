@@ -30,19 +30,23 @@ object Installer {
             try {
                 if (c.responseCode !in 200..299) throw IOException("Сервер ответил ${c.responseCode}")
                 val total = c.contentLengthLong
+                var downloaded = 0L
                 c.inputStream.use { input ->
                     file.outputStream().use { out ->
                         val buf = ByteArray(32 * 1024)
-                        var done = 0L
                         while (true) {
                             ensureActive()
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
-                            done += n
-                            if (total > 0) onProgress(done.toFloat() / total)
+                            downloaded += n
+                            if (total > 0) onProgress(downloaded.toFloat() / total)
                         }
                     }
+                }
+                if (total > 0 && downloaded != total) {
+                    file.delete()
+                    throw IOException("Загрузка прервана ($downloaded из $total байт)")
                 }
             } finally {
                 c.disconnect()
@@ -145,6 +149,19 @@ object Installer {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
             // нет браузера — ничего не делаем
+        }
+    }
+
+    /** Проверяем, что скачан именно APK нужного приложения (а не страница ошибки или битый файл). */
+    fun validateApk(context: Context, file: File, expectedPkg: String) {
+        val info = context.packageManager.getPackageArchiveInfo(file.path, 0)
+        if (info == null) {
+            file.delete()
+            throw IOException("Скачанный файл повреждён или это не APK")
+        }
+        if (info.packageName != expectedPkg) {
+            file.delete()
+            throw IOException("В файле другое приложение (${info.packageName})")
         }
     }
 }

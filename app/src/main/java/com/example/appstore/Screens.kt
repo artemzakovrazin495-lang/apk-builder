@@ -66,6 +66,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -88,6 +89,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -99,7 +101,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -564,6 +569,12 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
     var res by remember { mutableStateOf<Resolved?>(null) }
     var localUri by remember { mutableStateOf<String?>(null) }
     var pendingInstall by remember { mutableStateOf(false) }
+    var activePkg by remember { mutableStateOf<String?>(null) }
+    var pendingFile by remember { mutableStateOf<File?>(null) }
+    var awaitingPerm by remember { mutableStateOf(false) }
+    var resumeTick by remember { mutableStateOf(0) }
+    var showDiag by remember { mutableStateOf(false) }
+    var lastSilentError by remember { mutableStateOf<String?>(null) }
     var revSort by remember { mutableStateOf("mostrecent") }
     var reviews by remember { mutableStateOf<List<Review>>(emptyList()) }
     var revPage by remember { mutableStateOf(0) }
@@ -660,14 +671,46 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
         installed = Installer.installedVersion(ctx, pickNow?.second?.pkg ?: res?.local?.pkg ?: app.bundleId)
     }
 
+    // Скачанный файл: сначала Shizuku/root (без окна), затем системный установщик.
+    suspend fun finishInstall(f: File, pk: String) {
+        when (val r = SilentInstaller.install(ctx, f, engine)) {
+            is SilentResult.Success -> {
+                installed = Installer.installedVersion(ctx, pk)
+                dl = DlState.Idle
+                return
+            }
+            is SilentResult.Failed -> {
+                lastSilentError = r.message
+                if (engine != "auto") {
+                    // выбран Shizuku/Root вручную — не уходим молча в обычный установщик, показываем причину
+                    dl = DlState.Failed(r.message)
+                    return
+                }
+            }
+            SilentResult.NotAvailable -> Unit
+        }
+        if (!Installer.canInstall(ctx)) {
+            pendingFile = f
+            awaitingPerm = true
+            activePkg = pk
+            dl = DlState.Failed("Разрешите этому приложению установку: включите переключатель в открывшихся настройках и вернитесь — установка продолжится сама.")
+            Installer.openInstallPermission(ctx)
+            return
+        }
+        activePkg = pk
+        dl = DlState.Installing
+        Installer.installSession(ctx, f, pk)
+    }
+
     fun install() {
         val cands = candidates()
         if (cands.isEmpty()) {
             dl = if (!resolved || status.values.any { it is MirrorStatus.Checking }) {
                 DlState.Failed("Проверяю зеркала… попробуйте ещё раз")
             } else {
-                DlState.Failed("Этого приложения нет на доступных зеркалах")
+                DlState.Failed("Этого приложения нет на доступных зеркалах (подробности — ниже)")
             }
+            showDiag = true
             return
         }
         job = scope.launch {
@@ -676,22 +719,23 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                 var file: File? = null
                 var pkg: String? = null
                 var lastErr: String? = null
-                // если зеркало не отвечает — берём следующее по скорости
+                // если зеркало не отвечает или отдало битый файл — берём следующее по скорости
                 for (c in cands) {
                     val url = c.second.apkUrl ?: continue
                     val p = c.second.pkg ?: continue
                     try {
-                        file = if (url.startsWith("content://")) {
+                        val got = if (url.startsWith("content://")) {
                             Installer.copyFromUri(ctx, Uri.parse(url), p, p) { dl = DlState.Downloading(it) }
                         } else {
-                            Installer.download(ctx, url, p) { dl = DlState.Downloading(it) }
+                            Installer.download(ctx, url, p) { dl = DlState.Downloading(it) }.also { Installer.validateApk(ctx, it, p) }
                         }
+                        file = got
                         pkg = p
                         break
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        lastErr = e.message
+                        lastErr = "${c.first.title}: ${e.message}"
                         dl = DlState.Downloading(0f)
                         if (url.startsWith("content://")) {
                             // файл исчез или выбран не тот — просим выбрать заново
@@ -704,35 +748,49 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                 val pk = pkg
                 if (f == null || pk == null) {
                     dl = DlState.Failed(lastErr ?: "Не удалось скачать ни с одного зеркала")
+                    showDiag = true
                     return@launch
                 }
-                // 1) тихая установка через Shizuku / root (без окна подтверждения)
-                when (val r = SilentInstaller.install(ctx, f, engine)) {
-                    is SilentResult.Success -> {
-                        installed = Installer.installedVersion(ctx, pk)
-                        dl = DlState.Idle
-                        return@launch
-                    }
-                    is SilentResult.Failed -> if (engine != "auto") {
-                        // выбран Shizuku/Root вручную — не уходим молча в обычный установщик, показываем причину
-                        dl = DlState.Failed(r.message)
-                        return@launch
-                    }
-                    SilentResult.NotAvailable -> Unit
-                }
-                // 2) обычный установщик Android
-                if (!Installer.canInstall(ctx)) {
-                    dl = DlState.Idle
-                    Installer.openInstallPermission(ctx)
-                    return@launch
-                }
-                dl = DlState.Installing
-                Installer.installSession(ctx, f, pk)
+                finishInstall(f, pk)
             } catch (e: CancellationException) {
                 dl = DlState.Idle
                 throw e
             } catch (e: Exception) {
-                dl = DlState.Failed(e.message ?: "Ошибка загрузки")
+                dl = DlState.Failed(e.message ?: "Ошибка установки")
+            }
+        }
+    }
+
+    // вернулись из настроек разрешения — продолжаем установку уже скачанного файла
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) resumeTick++ }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(resumeTick) {
+        val f = pendingFile
+        val pk = activePkg
+        if (awaitingPerm && f != null && pk != null && Installer.canInstall(ctx)) {
+            awaitingPerm = false
+            pendingFile = null
+            try {
+                finishInstall(f, pk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                dl = DlState.Failed(e.message ?: "Ошибка установки")
+            }
+        }
+    }
+
+    // если окно установки так и не появилось — не висим вечно на «Установка…»
+    LaunchedEffect(dl) {
+        if (dl is DlState.Installing) {
+            delay(60_000)
+            if (dl is DlState.Installing) {
+                dl = DlState.Failed("Окно установки не появилось. Проверьте, что включена «Установка неизвестных приложений» для этого приложения, либо выберите установщик Shizuku.")
+                showDiag = true
             }
         }
     }
@@ -813,12 +871,25 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         InstallEvents.flow.collect { r ->
-            val pkg = chosen()?.second?.pkg ?: res?.local?.pkg ?: app.bundleId
-            if (r.pkg == pkg) {
-                installed = Installer.installedVersion(ctx, pkg)
-                dl = when (r.status) {
-                    PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> DlState.Idle
-                    else -> DlState.Failed(r.message ?: "Не удалось установить")
+            if (r.pkg != null && r.pkg == activePkg) {
+                if (r.status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    // системное окно «Установить?» — запускаем из видимого экрана
+                    val confirm = r.confirm
+                    if (confirm != null) {
+                        try {
+                            ctx.startActivity(confirm)
+                        } catch (e: Exception) {
+                            dl = DlState.Failed("Не удалось открыть окно установки: ${e.message}")
+                        }
+                    }
+                } else {
+                    installed = Installer.installedVersion(ctx, r.pkg)
+                    dl = when (r.status) {
+                        PackageInstaller.STATUS_SUCCESS -> DlState.Idle
+                        PackageInstaller.STATUS_FAILURE_ABORTED ->
+                            DlState.Failed("Установка отменена. Если окна не было — проверьте «Установку неизвестных приложений» или выберите установщик Shizuku.")
+                        else -> DlState.Failed(r.message ?: "Не удалось установить (код ${r.status})")
+                    }
                 }
             }
         }
@@ -969,6 +1040,40 @@ fun DetailScreen(app: StoreApp, onBack: () -> Unit) {
                         "Выбрать другой файл", color = C.Blue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 6.dp).clickable { pendingInstall = false; picker.launch(arrayOf("*/*")) },
                     )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (showDiag) "Скрыть подробности установки" else "Подробности установки",
+                color = C.Blue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { showDiag = !showDiag }.padding(vertical = 4.dp),
+            )
+            if (showDiag) {
+                val lines = buildList {
+                    add("Пакет: " + (res?.local?.pkg ?: res?.fdroidPkg ?: res?.aptoide?.pkg ?: "не найден"))
+                    add("Установка из этого приложения разрешена: " + if (Installer.canInstall(ctx)) "да" else "НЕТ")
+                    add(
+                        "Установщик: $engineTitle · Shizuku: " +
+                            if (SilentInstaller.shizukuReady()) "готов"
+                            else if (SilentInstaller.shizukuRunning()) "нет разрешения"
+                            else "не запущен"
+                    )
+                    lastSilentError?.let { add("Ошибка Shizuku/root: $it") }
+                    Mirror.values().filter { it.kind != Kind.AUTO }.forEach { m ->
+                        val txt = when (val st = status[m]) {
+                            null, MirrorStatus.Checking -> "проверяю…"
+                            is MirrorStatus.Ok -> "ok, ${st.ms} мс"
+                            MirrorStatus.NeedFile -> "нужен файл"
+                            MirrorStatus.NotListed -> "нет в списке"
+                            MirrorStatus.Unavailable -> "недоступно" + (Repo.diag[m.name]?.let { " ($it)" } ?: "")
+                        }
+                        add("${m.title}: $txt")
+                    }
+                    Repo.diag["APTOIDE_INFO"]?.let { add("Aptoide: $it") }
+                }
+                Column(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).background(C.Card).padding(12.dp)) {
+                    lines.forEach { Text(it, fontSize = 12.sp, color = C.Gray) }
                 }
             }
 
