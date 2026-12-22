@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
     final List<WebView> tabs = new ArrayList<>();
     WebView web;
     FrameLayout holder, root;
-    EditText url;
+    AutoCompleteTextView url;
     ProgressBar progress;
     Button tabsButton;
     SharedPreferences prefs;
@@ -39,7 +39,9 @@ public class MainActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
 
-        url = new EditText(this);
+        url = new AutoCompleteTextView(this);
+        url.setThreshold(2);
+        url.setOnItemClickListener((a, v, i, id) -> go(url.getText().toString()));
         url.setSingleLine();
         url.setHint("Поиск или адрес");
         url.setSelectAllOnFocus(true);
@@ -47,6 +49,7 @@ public class MainActivity extends Activity {
         url.setImeOptions(EditorInfo.IME_ACTION_GO);
         url.setOnEditorActionListener((v, id, e) -> { go(url.getText().toString()); return true; });
         page.addView(url);
+        suggest();
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         page.addView(progress, new LinearLayout.LayoutParams(-1, 8));
@@ -58,7 +61,7 @@ public class MainActivity extends Activity {
         button(bar, "←", () -> { if (web.canGoBack()) web.goBack(); });
         button(bar, "→", () -> { if (web.canGoForward()) web.goForward(); });
         button(bar, "⟳", () -> web.reload());
-        button(bar, "⌂", () -> web.loadUrl(HOME));
+        button(bar, "⌂", () -> web.loadUrl(home()));
         tabsButton = button(bar, "1", this::showTabs);
         button(bar, "⋮", this::showMenu);
         page.addView(bar);
@@ -67,7 +70,7 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         Uri data = getIntent().getData();
-        newTab(data != null ? data.toString() : HOME);
+        newTab(data != null ? data.toString() : home());
     }
 
     @Override
@@ -93,17 +96,21 @@ public class MainActivity extends Activity {
         if (!q.startsWith("http://") && !q.startsWith("https://")) {
             q = !q.contains(" ") && q.contains(".")
                 ? "https://" + q
-                : "https://www.google.com/search?q=" + Uri.encode(q);
+                : engine() + Uri.encode(q);
         }
         web.loadUrl(q);
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(url.getWindowToken(), 0);
         url.clearFocus();
     }
 
-    void newTab(String address) {
+    void newTab(String address) { newTab(address, false); }
+
+    void newTab(String address, boolean hidden) {
         WebView w = new WebView(this);
+        w.setTag(hidden);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
+        if (hidden) s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setDomStorageEnabled(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
@@ -132,10 +139,11 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override
-            public void onPageStarted(WebView v, String u, Bitmap icon) { if (v == web) url.setText(u); }
+            public void onPageStarted(WebView v, String u, Bitmap icon) { if (v == web) url.setText(u, false); }
             @Override
             public void doUpdateVisitedHistory(WebView v, String u, boolean reload) {
-                if (v == web && !url.hasFocus()) url.setText(u);
+                if (v == web && !url.hasFocus()) url.setText(u, false);
+                if (!(Boolean) v.getTag() && u.startsWith("http")) remember(u);
             }
         });
 
@@ -160,13 +168,18 @@ public class MainActivity extends Activity {
                 fullCallback = cb;
                 v.setBackgroundColor(0xFF000000);
                 root.addView(v);
-                getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+                getWindow().getDecorView().setSystemUiVisibility(5894);
             }
             @Override
             public void onHideCustomView() { exitFullscreen(); }
         });
 
         w.setDownloadListener((link, agent, disposition, mime, size) -> {
+            if (Build.VERSION.SDK_INT < 29 && checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != 0) {
+                requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, 2);
+                toast("Разрешите доступ и скачайте ещё раз");
+                return;
+            }
             try {
                 String name = URLUtil.guessFileName(link, disposition, mime);
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(link));
@@ -189,7 +202,7 @@ public class MainActivity extends Activity {
         web = w;
         holder.removeAllViews();
         holder.addView(w);
-        url.setText(w.getUrl());
+        url.setText(w.getUrl(), false);
         progress.setVisibility(View.INVISIBLE);
         tabsButton.setText("[" + tabs.size() + "]");
     }
@@ -198,11 +211,11 @@ public class MainActivity extends Activity {
         String[] names = new String[tabs.size()];
         for (int i = 0; i < names.length; i++) {
             String t = tabs.get(i).getTitle();
-            names[i] = (tabs.get(i) == web ? "● " : "") + (t == null || t.isEmpty() ? "Новая вкладка" : t);
+            names[i] = (tabs.get(i) == web ? "● " : "") + ((Boolean) tabs.get(i).getTag() ? "[приват] " : "") + (t == null || t.isEmpty() ? "Новая вкладка" : t);
         }
         new AlertDialog.Builder(this).setTitle("Вкладки")
             .setItems(names, (d, i) -> show(tabs.get(i)))
-            .setPositiveButton("Новая", (d, i) -> newTab(HOME))
+            .setPositiveButton("Новая", (d, i) -> newTab(home()))
             .setNegativeButton("Закрыть текущую", (d, i) -> closeTab())
             .show();
     }
@@ -213,14 +226,18 @@ public class MainActivity extends Activity {
         tabs.remove(old);
         holder.removeAllViews();
         old.destroy();
-        if (tabs.isEmpty()) newTab(HOME);
+        if (tabs.isEmpty()) newTab(home());
         else show(tabs.get(Math.max(0, i - 1)));
     }
 
     void showMenu() {
         String[] items = {"Добавить в закладки", "Закладки", "Поделиться", "Найти на странице",
-            "Версия для ПК", block ? "Блокировка рекламы: вкл" : "Блокировка рекламы: выкл"};
+            "Версия для ПК", block ? "Блокировка рекламы: вкл" : "Блокировка рекламы: выкл",
+            "Приватная вкладка", "История", "Настройки"};
         new AlertDialog.Builder(this).setItems(items, (d, i) -> {
+            if (i == 6) { newTab(home(), true); return; }
+            if (i == 7) { showHistory(); return; }
+            if (i == 8) { settings(); return; }
             if (web.getUrl() == null) return;
             if (i == 0) {
                 Set<String> set = marks();
@@ -243,6 +260,74 @@ public class MainActivity extends Activity {
                 block = !block;
                 prefs.edit().putBoolean("block", block).apply();
                 web.reload();
+            }
+        }).show();
+    }
+
+    String home() { return prefs.getString("home", HOME); }
+
+    String engine() {
+        String[] e = {"https://www.google.com/search?q=", "https://yandex.ru/search/?text=",
+            "https://duckduckgo.com/?q="};
+        return e[prefs.getInt("engine", 0)];
+    }
+
+    List<String> history() {
+        List<String> list = new ArrayList<>(Arrays.asList(prefs.getString("history", "").split("\n")));
+        list.remove("");
+        return list;
+    }
+
+    void remember(String u) {
+        List<String> list = history();
+        list.remove(u);
+        list.add(0, u);
+        if (list.size() > 200) list.remove(200);
+        prefs.edit().putString("history", String.join("\n", list)).apply();
+        suggest();
+    }
+
+    void suggest() {
+        Set<String> all = new LinkedHashSet<>(marks());
+        all.addAll(history());
+        List<String> shorter = new ArrayList<>();
+        for (String u : all) shorter.add(u.replaceFirst("^https://(www\\.)?", ""));
+        url.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, shorter));
+    }
+
+    void showHistory() {
+        String[] list = history().toArray(new String[0]);
+        if (list.length == 0) { toast("История пуста"); return; }
+        new AlertDialog.Builder(this).setTitle("История")
+            .setItems(list, (d, i) -> web.loadUrl(list[i])).show();
+    }
+
+    void settings() {
+        String[] items = {"Домашняя страница", "Поисковая система", "Очистить историю, кэш и cookies"};
+        new AlertDialog.Builder(this).setTitle("Настройки").setItems(items, (d, i) -> {
+            if (i == 0) {
+                EditText field = new EditText(this);
+                field.setSingleLine();
+                field.setText(home());
+                new AlertDialog.Builder(this).setView(field).setPositiveButton("Сохранить", (a, b) -> {
+                    String h = field.getText().toString().trim();
+                    if (!h.startsWith("http")) h = "https://" + h;
+                    prefs.edit().putString("home", h).apply();
+                }).show();
+            } else if (i == 1) {
+                new AlertDialog.Builder(this).setSingleChoiceItems(
+                    new String[]{"Google", "Яндекс", "DuckDuckGo"}, prefs.getInt("engine", 0), (a, n) -> {
+                        prefs.edit().putInt("engine", n).apply();
+                        a.dismiss();
+                    }).show();
+            } else {
+                prefs.edit().remove("history").apply();
+                for (WebView w : tabs) w.clearHistory();
+                web.clearCache(true);
+                CookieManager.getInstance().removeAllCookies(null);
+                WebStorage.getInstance().deleteAllData();
+                suggest();
+                toast("Очищено");
             }
         }).show();
     }
@@ -288,7 +373,7 @@ public class MainActivity extends Activity {
         root.removeView(fullView);
         fullView = null;
         fullCallback.onCustomViewHidden();
-        getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+        getWindow().getDecorView().setSystemUiVisibility(0);
     }
 
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }

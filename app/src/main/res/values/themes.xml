@@ -1,0 +1,3 @@
+<resources><style name="App" parent="android:Theme.Material.Light">
+  <item name="android:windowBackground">?android:attr/colorBackground</item>
+</style></resources>
