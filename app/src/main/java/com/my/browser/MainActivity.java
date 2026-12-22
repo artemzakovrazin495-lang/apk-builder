@@ -12,7 +12,7 @@ import android.widget.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    static final String HOME = "https://www.google.com";
+    static final String HOME = "about:home";
     static final String[] ADS = {"doubleclick.net", "googlesyndication.com", "googleadservices.com",
         "adservice.google.com", "an.yandex.ru", "adfox.ru", "adriver.ru", "adnxs.com",
         "taboola.com", "outbrain.com", "criteo.com", "mgid.com"};
@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         prefs = getSharedPreferences("data", MODE_PRIVATE);
         block = prefs.getBoolean("block", true);
 
@@ -48,23 +49,27 @@ public class MainActivity extends Activity {
         url.setInputType(0x11);
         url.setImeOptions(EditorInfo.IME_ACTION_GO);
         url.setOnEditorActionListener((v, id, e) -> { go(url.getText().toString()); return true; });
-        page.addView(url);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setColor(0x22888888);
+        pill.setCornerRadius(100);
+        url.setBackground(pill);
+        url.setPadding(40, 24, 40, 24);
+        url.setTextSize(16);
         suggest();
+
+        button(top, "⌂", () -> load(web, home()));
+        top.addView(url, new LinearLayout.LayoutParams(0, -2, 1));
+        tabsButton = button(top, "1", this::showTabs);
+        button(top, "⋮", this::showMenu);
+        page.addView(top);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         page.addView(progress, new LinearLayout.LayoutParams(-1, 8));
 
         holder = new FrameLayout(this);
         page.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout bar = new LinearLayout(this);
-        button(bar, "←", () -> { if (web.canGoBack()) web.goBack(); });
-        button(bar, "→", () -> { if (web.canGoForward()) web.goForward(); });
-        button(bar, "⟳", () -> web.reload());
-        button(bar, "⌂", () -> web.loadUrl(home()));
-        tabsButton = button(bar, "1", this::showTabs);
-        button(bar, "⋮", this::showMenu);
-        page.addView(bar);
 
         root.addView(page);
         setContentView(root);
@@ -86,7 +91,7 @@ public class MainActivity extends Activity {
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setOnClickListener(v -> action.run());
-        bar.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(b, new LinearLayout.LayoutParams((int) (48 * getResources().getDisplayMetrics().density), -2));
         return b;
     }
 
@@ -139,10 +144,18 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override
-            public void onPageStarted(WebView v, String u, Bitmap icon) { if (v == web) url.setText(u, false); }
+            public void onPageFinished(WebView v, String u) {
+                if (prefs.getBoolean("night", false) && !"about:blank".equals(u))
+                    v.evaluateJavascript("(function(){var s=document.createElement('style');"
+                        + "s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#fff}"
+                        + "img,video,iframe{filter:invert(1) hue-rotate(180deg)}';"
+                        + "document.head.appendChild(s)})()", null);
+            }
+            @Override
+            public void onPageStarted(WebView v, String u, Bitmap icon) { if (v == web) url.setText(u.startsWith("about:") || u.startsWith("data:") ? "" : u, false); }
             @Override
             public void doUpdateVisitedHistory(WebView v, String u, boolean reload) {
-                if (v == web && !url.hasFocus()) url.setText(u, false);
+                if (v == web && !url.hasFocus()) url.setText(u.startsWith("about:") || u.startsWith("data:") ? "" : u, false);
                 if (!(Boolean) v.getTag() && u.startsWith("http")) remember(u);
             }
         });
@@ -195,14 +208,14 @@ public class MainActivity extends Activity {
 
         tabs.add(w);
         show(w);
-        w.loadUrl(address);
+        load(w, address);
     }
 
     void show(WebView w) {
         web = w;
         holder.removeAllViews();
         holder.addView(w);
-        url.setText(w.getUrl(), false);
+        url.setText("about:blank".equals(w.getUrl()) ? "" : w.getUrl(), false);
         progress.setVisibility(View.INVISIBLE);
         tabsButton.setText("[" + tabs.size() + "]");
     }
@@ -233,12 +246,31 @@ public class MainActivity extends Activity {
     void showMenu() {
         String[] items = {"Добавить в закладки", "Закладки", "Поделиться", "Найти на странице",
             "Версия для ПК", block ? "Блокировка рекламы: вкл" : "Блокировка рекламы: выкл",
-            "Приватная вкладка", "История", "Настройки"};
+            "Приватная вкладка", "История", "Настройки",
+            "Вперёд →", "Обновить ⟳", "Тёмный режим сайтов", "Перевести на русский", "Размер текста"};
         new AlertDialog.Builder(this).setItems(items, (d, i) -> {
             if (i == 6) { newTab(home(), true); return; }
             if (i == 7) { showHistory(); return; }
             if (i == 8) { settings(); return; }
+            if (i == 9) { if (web.canGoForward()) web.goForward(); return; }
+            if (i == 11) {
+                prefs.edit().putBoolean("night", !prefs.getBoolean("night", false)).apply();
+                web.reload();
+                return;
+            }
+            if (i == 13) {
+                WebSettings t = web.getSettings();
+                t.setTextZoom(t.getTextZoom() >= 160 ? 100 : t.getTextZoom() + 20);
+                toast("Текст: " + t.getTextZoom() + "%");
+                return;
+            }
             if (web.getUrl() == null) return;
+            if (i == 10) { web.reload(); return; }
+            if (i == 12) {
+                if (web.getUrl().startsWith("http"))
+                    web.loadUrl("https://translate.google.com/translate?sl=auto&tl=ru&u=" + Uri.encode(web.getUrl()));
+                return;
+            }
             if (i == 0) {
                 Set<String> set = marks();
                 set.add(web.getUrl());
@@ -262,6 +294,27 @@ public class MainActivity extends Activity {
                 web.reload();
             }
         }).show();
+    }
+
+    void load(WebView w, String address) {
+        if (!HOME.equals(address)) { w.loadUrl(address); return; }
+        String[][] sites = {{"YouTube", "m.youtube.com"}, {"Википедия", "ru.m.wikipedia.org"},
+            {"VK", "m.vk.com"}, {"Telegram", "web.telegram.org"}, {"Яндекс", "ya.ru"},
+            {"GitHub", "github.com"}, {"Почта", "mail.google.com"}, {"Карты", "maps.google.com"}};
+        String[] action = {"https://www.google.com/search", "https://yandex.ru/search/", "https://duckduckgo.com/"};
+        int e = prefs.getInt("engine", 0);
+        StringBuilder h = new StringBuilder("<meta charset=utf-8><meta name=viewport content='width=device-width'>"
+            + "<style>:root{color-scheme:light dark}body{font-family:sans-serif;text-align:center;padding:12vh 16px}"
+            + "input{width:90%;padding:14px 20px;border-radius:30px;border:1px solid #888;font-size:16px}"
+            + "div{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:32px}"
+            + "a{text-decoration:none;color:inherit;font-size:12px}b{display:block;width:52px;height:52px;line-height:52px;"
+            + "margin:0 auto 8px;border-radius:50%;background:#8883;font-size:22px}</style>");
+        h.append("<h1>Браузер</h1><form action='").append(action[e]).append("'><input name=")
+            .append(e == 1 ? "text" : "q").append(" placeholder='Поиск'></form><div>");
+        for (String[] x : sites)
+            h.append("<a href='https://").append(x[1]).append("'><b>").append(x[0].charAt(0))
+                .append("</b>").append(x[0]).append("</a>");
+        w.loadDataWithBaseURL(null, h.append("</div>").toString(), "text/html", "utf-8", null);
     }
 
     String home() { return prefs.getString("home", HOME); }
@@ -311,7 +364,7 @@ public class MainActivity extends Activity {
                 field.setText(home());
                 new AlertDialog.Builder(this).setView(field).setPositiveButton("Сохранить", (a, b) -> {
                     String h = field.getText().toString().trim();
-                    if (!h.startsWith("http")) h = "https://" + h;
+                    if (!h.equals(HOME) && !h.startsWith("http")) h = "https://" + h;
                     prefs.edit().putString("home", h).apply();
                 }).show();
             } else if (i == 1) {
