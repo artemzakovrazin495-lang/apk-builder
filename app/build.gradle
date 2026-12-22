@@ -1,14 +1,12 @@
 plugins { id 'com.android.application' }
 android {
-    namespace 'com.ski.alpine3d'
+    namespace 'com.my.browser'
     compileSdk 34
-    defaultConfig { applicationId 'com.ski.alpine3d'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
-}
-// Three.js скачивается при сборке и упаковывается в APK: игра работает офлайн
-tasks.register('fetchThree') {
-    doLast {
-        def f = file('src/main/assets/three.module.min.js')
-        if (!f.exists()) f.bytes = new URL('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js').bytes
+    defaultConfig {
+        applicationId 'com.my.browser'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
     }
 }
-preBuild.dependsOn 'fetchThree'
