@@ -58,9 +58,9 @@ public class MainActivity extends Activity {
         page.addView(section);
 
         addButton(page, "Интернет и Wi-Fi", () -> openPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_WIFI_SETTINGS));
-        addButton(page, "Bluetooth", () -> openPanel(Settings.Panel.ACTION_BLUETOOTH, Settings.ACTION_BLUETOOTH_SETTINGS));
+        addButton(page, "Bluetooth", () -> openPanel(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_BLUETOOTH_SETTINGS));
         addButton(page, "Звук", () -> openPanel(Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS));
-        addButton(page, "Яркость экрана", () -> openPanel(Settings.Panel.ACTION_BRIGHTNESS, Settings.ACTION_DISPLAY_SETTINGS));
+        addButton(page, "Яркость экрана", () -> openPanel(Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS));
         addButton(page, "Настройки Android", () -> startActivity(new Intent(Settings.ACTION_SETTINGS)));
 
         TextView note = new TextView(this);
