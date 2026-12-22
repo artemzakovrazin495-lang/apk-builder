@@ -1,0 +1,30 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+*{margin:0;box-sizing:border-box;user-select:none;touch-action:none}
+body{overflow:hidden;font-family:system-ui,sans-serif;color:#fff;position:fixed;inset:0}
+canvas{display:block}
+button{font:600 15px system-ui;color:#fff;background:#283b63cc;border:1px solid #fff6;border-radius:14px;padding:10px 14px}
+.a{position:fixed}
+#top{top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(440px,60vw);background:#283b63e6;border-radius:14px;padding:8px 12px;font-size:13px;display:flex;gap:8px;align-items:center}
+#hud{top:calc(10px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));font-size:26px;font-weight:700;text-shadow:0 1px 4px #000a;white-space:pre-line}
+#bar{top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:grid;gap:6px}
+#pad{left:0;bottom:0;width:45vw;height:70vh}
+#knob{width:70px;height:70px;border-radius:50%;background:#fff6;left:calc(60px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom));pointer-events:none}
+#act{right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;gap:14px}
+#act button{width:92px;height:92px;border-radius:50%}
+#map{inset:0;background:#14203ddd;display:none;place-content:center;gap:10px}
+#msg{top:32%;width:100%;text-align:center;font-size:22px;font-weight:700;text-shadow:0 1px 5px #000;pointer-events:none}
+#top,#bar button{background:#fffffff0;color:#1d2740;text-shadow:none;border-radius:4px}
+#top{border-left:6px solid #1677ff}#skip{background:#1d2740;border-radius:4px}
+#mini{left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:120px;height:120px;border:3px solid #fff;border-radius:4px}
+#score{left:calc(12px + env(safe-area-inset-left));top:calc(138px + env(safe-area-inset-top));font-size:20px;font-weight:700;background:#1d2740aa;padding:4px 10px;border-radius:20px;white-space:pre}
+#hud{left:50%;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);text-align:center;pointer-events:none}
+</style></head><body>
+<div id="pad" class="a"></div><div id="knob" class="a"></div>
+<div id="hud" class="a"></div><canvas id="mini" class="a" width="140" height="140"></canvas><div id="score" class="a"></div><div id="msg" class="a"></div>
+<div id="top" class="a"><span id="tip"></span><button id="skip">Пропустить</button></div>
+<div id="bar" class="a"><button id="open">Карта</button><button id="sky">Атмосфера</button><button id="tilt">Наклон: выкл</button></div>
+<div id="act" class="a"><button id="push">Толчок палками</button><button id="jump">Прыжок</button></div>
+<div id="map" class="a"><b>Быстрое путешествие</b><button data-z="0">Вершина</button><button data-z="1">Лесной спуск</button><button data-z="2">Парк трамплинов</button><button data-z="3">Слалом-трасса: гонка на время</button><button data-z="-1">Закрыть</button></div>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script><script type="module" src="./main.js"></script></body></html>
