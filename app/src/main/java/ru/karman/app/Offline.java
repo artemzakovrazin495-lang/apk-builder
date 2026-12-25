@@ -1,6 +1,7 @@
 package ru.karman.app;
 
 import android.content.Context;
+import android.webkit.CookieManager;
 import android.webkit.*;
 import java.io.*;
 import java.net.*;
