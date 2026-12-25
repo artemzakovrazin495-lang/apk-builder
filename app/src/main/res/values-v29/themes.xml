@@ -1,3 +1,0 @@
-<resources><style name="App" parent="android:Theme.DeviceDefault.DayNight">
-  <item name="android:windowBackground">?android:attr/colorBackground</item>
-</style></resources>
