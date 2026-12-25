@@ -2,27 +2,41 @@ package ru.karman.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.*;
 import android.widget.*;
-import java.io.File;
 
 public class ViewActivity extends Activity {
+    private WebView web;
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        File file = new File(getFilesDir(), getIntent().getStringExtra("id") + ".mht");
-        if (!file.exists()) {
+        String page = getSharedPreferences("pages2", MODE_PRIVATE)
+                .getString(getIntent().getStringExtra("id"), null);
+        if (page == null) {
             Toast.makeText(this, "Страница удалена", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
-        WebView web = new WebView(this);
-        web.getSettings().setAllowFileAccess(true);
-        web.getSettings().setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
-        web.setWebViewClient(new WebViewClient());
-        FrameLayout root = new FrameLayout(this);
-        root.setFitsSystemWindows(true);
-        root.addView(web);
-        setContentView(root);
-        web.loadUrl("file://" + file.getAbsolutePath());
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new Offline(this, true));
+        web.setWebChromeClient(new WebChromeClient());
+        web.setKeepScreenOn(true);
+        setContentView(web);
+        web.loadUrl(page.split("\n")[1]);
     }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onDestroy() { if (web != null) web.destroy(); super.onDestroy(); }
 }

@@ -9,7 +9,6 @@ import android.text.InputType;
 import android.view.View;
 import android.webkit.*;
 import android.widget.*;
-import java.io.File;
 import java.util.*;
 
 public class MainActivity extends Activity {
@@ -36,7 +35,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
-        web.setWebViewClient(new WebViewClient() {
+        web.setWebViewClient(new Offline(this, false) {
             @Override public void onPageStarted(WebView w, String u, android.graphics.Bitmap icon) {
                 failed = false;
                 save.setEnabled(false);
@@ -46,9 +45,6 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView w, String u) {
                 save.setEnabled(!failed && u.startsWith("http"));
-            }
-            @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
-                return !r.getUrl().toString().startsWith("http");
             }
         });
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 2));
@@ -81,12 +77,14 @@ public class MainActivity extends Activity {
 
     private void toast(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 
-    private SharedPreferences pages() { return getSharedPreferences("pages", MODE_PRIVATE); }
+    private SharedPreferences pages() { return getSharedPreferences("pages2", MODE_PRIVATE); }
 
     private void open() {
         String u = url.getText().toString().trim();
         if (u.isEmpty()) { toast("Вставьте ссылку"); return; }
         if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://" + u;
+        u = u.replaceAll("(?<=[?&])(utm_[^=&]*|fbclid)=[^&#]*&?", "").replaceAll("[?&]+(?=#|$)", "");
+        web.clearCache(true);
         web.loadUrl(u);
     }
 
@@ -95,13 +93,9 @@ public class MainActivity extends Activity {
         String typed = name.getText().toString().trim();
         String title = !typed.isEmpty() ? typed
                 : web.getTitle() != null && !web.getTitle().isEmpty() ? web.getTitle() : "Страница";
-        File file = new File(getFilesDir(), id + ".mht");
-        web.saveWebArchive(file.getAbsolutePath(), false, result -> {
-            if (result == null) { toast("Не удалось сохранить страницу"); return; }
-            pages().edit().putString(id, title).apply();
-            render();
-            pin(id, title);
-        });
+        pages().edit().putString(id, title.replace("\n", " ") + "\n" + web.getUrl()).apply();
+        render();
+        pin(id, title);
     }
 
     private void pin(String id, String title) {
@@ -124,14 +118,13 @@ public class MainActivity extends Activity {
         list.removeAllViews();
         for (Map.Entry<String, ?> page : new TreeMap<>(pages().getAll()).entrySet()) {
             String id = page.getKey();
-            String title = String.valueOf(page.getValue());
+            String title = String.valueOf(page.getValue()).split("\n")[0];
             Button b = button(list, title, v ->
                     startActivity(new Intent(this, ViewActivity.class).putExtra("id", id)));
             b.setOnLongClickListener(v -> {
                 new AlertDialog.Builder(this).setTitle(title)
                         .setPositiveButton("Добавить ярлык", (d, w) -> pin(id, title))
                         .setNegativeButton("Удалить", (d, w) -> {
-                            new File(getFilesDir(), id + ".mht").delete();
                             pages().edit().remove(id).apply();
                             getSystemService(ShortcutManager.class)
                                     .disableShortcuts(Collections.singletonList(id), "Страница удалена");
