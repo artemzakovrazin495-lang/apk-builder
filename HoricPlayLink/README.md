@@ -1,9 +1,12 @@
-# HORIC APK Downloader
+# HORIC Game Access — Maganda Simulator
 
-Android helper for validating Google Play links and opening the official Play listing.
+A small Android companion app for the Google Play listing of Maganda Simülatör: Multiplayer by Origin Studios.
+
+- Fixed package: `com.originstudios.magandasimulator`
+- Opens the official Google Play listing.
+- Checks whether the listing responds over the network.
+- Does not claim that a web response guarantees install eligibility.
+- Does not download unofficial APKs or bypass regional, account, early-access, or Play Protect restrictions.
 
 ## Build
-GitHub Actions -> Build HORIC APK -> Run workflow. Download the `HORIC-APK-Downloader` artifact.
-
-## Safety
-A Google Play URL does not contain an APK binary. This app does not bypass Play Protect, paid access, DRM, or developer distribution controls. Install through Google Play or the developer's official distribution channel.
+Open GitHub Actions → **Build HORIC APK** → **Run workflow**. Download the `HORIC-APK-Downloader` artifact.
