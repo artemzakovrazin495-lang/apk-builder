@@ -5,116 +5,136 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.*;
-import android.text.TextUtils;
 import android.content.Intent;
 import android.net.Uri;
-import java.net.*;
-import java.io.*;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.view.Gravity;
+import android.widget.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.regex.*;
 
 public class MainActivity extends Activity {
-    private EditText link;
-    private TextView status, appName, packageId;
-    private String playUrl = "";
+    private static final String GAME_URL = "https://play.google.com/store/apps/details?id=com.originstudios.magandasimulator";
+    private static final String PACKAGE_ID = "com.originstudios.magandasimulator";
+    private TextView status;
+    private Button checkButton;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private int bg = Color.rgb(10,14,25), panel = Color.rgb(22,29,47), accent = Color.rgb(133,105,255);
+    private final int bg = Color.rgb(9,13,24), panel = Color.rgb(20,27,44), accent = Color.rgb(139,112,255);
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(1); root.setPadding(22,28,22,22); root.setBackgroundColor(bg);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+
         ScrollView scroll = new ScrollView(this);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(1); content.setPadding(0,0,0,20);
-        TextView logo = text("HORIC", 15, accent, true);
-        content.addView(logo);
-        TextView title = text("APK Downloader", 30, Color.WHITE, true);
-        LinearLayout.LayoutParams tp = params(); tp.topMargin=8; content.addView(title,tp);
-        TextView sub = text("Проверка ссылок Google Play",14,0xFF9AA7C2,false);
-        LinearLayout.LayoutParams sp=params(); sp.topMargin=5; content.addView(sub,sp);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(22), dp(28), dp(22), dp(24));
+        root.setBackgroundColor(bg);
 
-        LinearLayout card = card();
-        TextView label=text("ССЫЛКА НА GOOGLE PLAY",11,0xFF9AA7C2,true); card.addView(label);
-        link = new EditText(this);
-        link.setSingleLine(true); link.setTextColor(Color.WHITE); link.setHintTextColor(0xFF74819B);
-        link.setHint("https://play.google.com/store/apps/details?id=...");
-        link.setTextSize(14); link.setPadding(14,12,14,12);
-        link.setBackground(draw(0xFF111827,14,0xFF303B55));
-        LinearLayout.LayoutParams ip=params(); ip.topMargin=12; card.addView(link,ip);
-        Button check=button("Проверить ссылку");
-        LinearLayout.LayoutParams bp=params(); bp.topMargin=12; card.addView(check,bp);
-        check.setOnClickListener(v -> inspect());
-        LinearLayout.LayoutParams cp=params(); cp.topMargin=18; root.addView(card,cp);
+        TextView brand = text("HORIC", 14, accent, true);
+        root.addView(brand);
+        TextView heading = text("Game Access", 31, Color.WHITE, true);
+        LinearLayout.LayoutParams hp = lp(); hp.topMargin=dp(8); root.addView(heading,hp);
+        TextView subtitle = text("Помощник для Maganda Simulator", 14, 0xFF9AA7C2, false);
+        LinearLayout.LayoutParams sp=lp(); sp.topMargin=dp(4); root.addView(subtitle,sp);
 
-        LinearLayout info=card();
-        info.addView(text("НАЙДЕННОЕ ПРИЛОЖЕНИЕ",11,0xFF9AA7C2,true));
-        appName=text("Пока ничего не проверено",18,Color.WHITE,true);
-        LinearLayout.LayoutParams ap=params(); ap.topMargin=12; info.addView(appName,ap);
-        packageId=text("Package ID: —",13,0xFF9AA7C2,false);
-        LinearLayout.LayoutParams pp=params(); pp.topMargin=7; info.addView(packageId,pp);
-        LinearLayout.LayoutParams infop=params(); infop.topMargin=14; root.addView(info,infop);
-
-        Button open=button("Открыть в Google Play");
-        LinearLayout.LayoutParams op=params(); op.topMargin=14; root.addView(open,op);
-        open.setOnClickListener(v -> {
-            if(playUrl.isEmpty()){ message("Сначала проверь ссылку."); return; }
-            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(playUrl))); }
-            catch(Exception e){ message("Не удалось открыть ссылку."); }
+        LinearLayout game = card();
+        TextView eyebrow=text("ИГРА ВЫБРАНА",11,0xFF9AA7C2,true); game.addView(eyebrow);
+        TextView name=text("Maganda Simülatör: Multiplayer",22,Color.WHITE,true);
+        LinearLayout.LayoutParams np=lp(); np.topMargin=dp(12); game.addView(name,np);
+        TextView studio=text("Origin Studios • Ранний доступ",14,0xFFB7A9FF,false);
+        LinearLayout.LayoutParams stp=lp(); stp.topMargin=dp(5); game.addView(studio,stp);
+        TextView pkg=text("Package ID",11,0xFF8491AC,true);
+        LinearLayout.LayoutParams p1=lp(); p1.topMargin=dp(20); game.addView(pkg,p1);
+        TextView id=text(PACKAGE_ID,13,0xFFDCE3F5,false);
+        LinearLayout.LayoutParams p2=lp(); p2.topMargin=dp(5); game.addView(id,p2);
+        Button copy=button("Скопировать ID");
+        LinearLayout.LayoutParams cp=lp(); cp.topMargin=dp(14); game.addView(copy,cp);
+        copy.setOnClickListener(v -> {
+            ClipboardManager cm=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Package ID",PACKAGE_ID));
+            Toast.makeText(this,"ID скопирован",Toast.LENGTH_SHORT).show();
         });
+        LinearLayout.LayoutParams gp=lp(); gp.topMargin=dp(20); root.addView(game,gp);
 
-        status=text("APK не загружается напрямую из Google Play. Приложение проверяет ссылку и открывает официальный источник.",13,0xFFFFC978,false);
-        status.setPadding(15,14,15,14); status.setBackground(draw(0xFF302719,14,0xFF5A482B));
-        LinearLayout.LayoutParams st=params(); st.topMargin=16; root.addView(status,st);
+        Button open=button("Открыть страницу в Google Play");
+        LinearLayout.LayoutParams op=lp(); op.topMargin=dp(16); root.addView(open,op);
+        open.setOnClickListener(v -> openUrl(GAME_URL));
 
-        TextView footer=text("HORIC • безопасная проверка ссылок",11,0xFF68758F,false);
+        checkButton=button("Проверить доступность страницы");
+        LinearLayout.LayoutParams chp=lp(); chp.topMargin=dp(10); root.addView(checkButton,chp);
+        checkButton.setOnClickListener(v -> checkPage());
+
+        LinearLayout note=card();
+        TextView nt=text("ВАЖНО",11,0xFFFFC978,true); note.addView(nt);
+        status=text("Прямой официальный APK-файл пока не подтверждён. Приложение не скачивает случайные APK и не обходит ограничения Google Play. Если разработчик опубликует APK официально, сюда можно будет добавить безопасную загрузку.",13,0xFFE2E8F5,false);
+        LinearLayout.LayoutParams nsp=lp(); nsp.topMargin=dp(9); note.addView(status,nsp);
+        LinearLayout.LayoutParams notep=lp(); notep.topMargin=dp(16); root.addView(note,notep);
+
+        TextView footer=text("HORIC • только официальные источники",11,0xFF68758F,false);
         footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams fp=params(); fp.topMargin=24; root.addView(footer,fp);
-        scroll.addView(root); setContentView(scroll);
+        LinearLayout.LayoutParams fp=lp(); fp.topMargin=dp(24); root.addView(footer,fp);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 
-    private void inspect() {
-        String raw=link.getText().toString().trim();
-        Matcher m=Pattern.compile("(?:https?://)?(?:www\\.)?play\\.google\\.com/store/apps/details\\?[^#]*?\\bid=([A-Za-z0-9._]+)").matcher(raw);
-        if(!m.find()){ message("Ссылка не распознана. Нужна ссылка на страницу приложения Google Play."); return; }
-        String id=m.group(1);
-        playUrl="https://play.google.com/store/apps/details?id="+id;
-        packageId.setText("Package ID: "+id);
-        appName.setText("Загружаем название…");
-        status.setText("Проверяем страницу Google Play…");
+    private void checkPage() {
+        checkButton.setEnabled(false);
+        status.setText("Проверяем ответ страницы Google Play…");
         executor.execute(() -> {
-            String name=null;
+            int code=-1;
             HttpURLConnection c=null;
             try {
-                c=(HttpURLConnection)new URL(playUrl).openConnection();
-                c.setRequestProperty("User-Agent","Mozilla/5.0 (Android) HORIC");
-                c.setConnectTimeout(8000); c.setReadTimeout(8000);
-                BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"));
-                StringBuilder html=new StringBuilder(); String line;
-                while((line=r.readLine())!=null && html.length()<700000) html.append(line);
-                r.close();
-                Matcher title=Pattern.compile("<meta[^>]+property=[\\\"]og:title[\\\"][^>]+content=[\\\"]([^\\\"]+)",Pattern.CASE_INSENSITIVE).matcher(html);
-                if(title.find()) name=title.group(1).replace("&amp;","&").replace("&#39;","'");
-            } catch(Exception ignored) { } finally { if(c!=null)c.disconnect(); }
-            final String result=name;
+                c=(HttpURLConnection)new URL(GAME_URL).openConnection();
+                c.setRequestMethod("GET");
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                c.setConnectTimeout(10000); c.setReadTimeout(10000);
+                code=c.getResponseCode();
+                try { c.getInputStream().close(); } catch(Exception ignored) {}
+            } catch(Exception ignored) {
+            } finally { if(c!=null)c.disconnect(); }
+            final int result=code;
             runOnUiThread(() -> {
-                appName.setText(result==null ? id : result);
-                status.setText("Ссылка распознана. APK-файл не извлекается из Google Play: проверьте официальный сайт разработчика или установите приложение через Google Play.");
+                checkButton.setEnabled(true);
+                if(result>=200 && result<400) {
+                    status.setText("Google Play ответил кодом HTTP "+result+". Это подтверждает доступность веб-страницы, но не гарантирует, что установка разрешена для вашего аккаунта или региона. Откройте страницу в Google Play для проверки.");
+                } else if(result!=-1) {
+                    status.setText("Google Play ответил кодом HTTP "+result+". Это не показывает точную причину ограничения. Попробуйте открыть страницу непосредственно в приложении Google Play.");
+                } else {
+                    status.setText("Не удалось проверить страницу через сеть приложения. Это не означает, что игра удалена. Откройте Google Play напрямую.");
+                }
             });
         });
     }
 
-    private LinearLayout card(){ LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(17,17,17,17); l.setBackground(draw(panel,18,0xFF303B55)); return l; }
-    private TextView text(String s,int size,int color,boolean bold){ TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t; }
-    private Button button(String s){ Button b=new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setAllCaps(false); b.setTextSize(15); b.setTypeface(Typeface.DEFAULT,Typeface.BOLD); b.setBackground(draw(accent,15,accent)); return b; }
-    private GradientDrawable draw(int color,int radius,int stroke){ GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(radius); d.setStroke(1,stroke); return d; }
-    private LinearLayout.LayoutParams params(){ return new LinearLayout.LayoutParams(-1,-2); }
-    private void message(String s){ Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
+    private void openUrl(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch(Exception e) { Toast.makeText(this,"Не удалось открыть ссылку",Toast.LENGTH_LONG).show(); }
+    }
+    private LinearLayout card() {
+        LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(17),dp(17),dp(17),dp(17)); l.setBackground(draw(panel,dp(19),0xFF303B55)); return l;
+    }
+    private TextView text(String s,int size,int color,boolean bold) {
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;
+    }
+    private Button button(String s) {
+        Button b=new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setAllCaps(false);
+        b.setTextSize(14); b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        b.setBackground(draw(accent,dp(15),accent)); return b;
+    }
+    private GradientDrawable draw(int color,int radius,int stroke) {
+        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(radius); d.setStroke(dp(1),stroke); return d;
+    }
+    private LinearLayout.LayoutParams lp(){ return new LinearLayout.LayoutParams(-1,-2); }
+    private int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
     @Override protected void onDestroy(){ super.onDestroy(); executor.shutdownNow(); }
 }
